@@ -1,0 +1,174 @@
+= Abstraction4j OpenFeature
+:author: Joe Chambers
+:icons: font
+:source-root:
+:toc: macro
+:toclevels: 2
+:numbered:
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+:important-caption: :heavy_exclamation_mark:
+:caution-caption: :fire:
+:warning-caption: :warning:
+endif::[]
+
+image:https://img.shields.io/badge/license-ASF2-blue.svg["Apache License 2",link="https://www.apache.org/licenses/LICENSE-2.0.txt"]
+
+Abstraction4j OpenFeature makes https://openfeature.dev/[OpenFeature] feature flags a first-class citizen in Spring applications.
+It puts the OpenFeature API, its clients and your providers into the application context, and lets you declare feature flags as annotated interfaces instead of evaluating them by hand.
+
+IMPORTANT: This project is in development and nothing has been released yet.
+The design is described in link:src/docs/spring-brief.adoc[the Spring support brief]; this README describes what it will do, and will change with it.
+
+toc::[]
+
+== Why
+
+Evaluating a flag with the plain OpenFeature SDK spreads three concerns through business code: which client (domain) to use, how to build the evaluation context, and what the flag key and default are.
+
+[source,java]
+----
+public Checkout startCheckout(Customer customer, Cart cart) {
+  EvaluationContext context = new MutableContext(customer.id())
+      .add("tier", customer.tier().name())
+      .add("country", customer.country())
+      .add("cartTotal", cart.total().doubleValue());
+  if (api.getClient("checkout").getBooleanValue("new-checkout-flow", false, context)) {
+    return newCheckout(customer, cart);
+  }
+  return legacyCheckout(customer, cart);
+}
+----
+
+The same key strings, defaults and context-building code get copied wherever the flag is read, and none of it is checked until runtime.
+With Abstraction4j OpenFeature, the flag is declared once and the business code calls a method:
+
+[source,java]
+----
+public Checkout startCheckout(Customer customer, Cart cart) {
+  if (checkoutFlags.newCheckoutFlow(customer, cart.total().doubleValue())) {
+    return newCheckout(customer, cart);
+  }
+  return legacyCheckout(customer, cart);
+}
+----
+
+[[how-it-works]]
+== How it works
+
+The library has two parts.
+
+=== API, providers and clients
+
+In a Spring application, the library:
+
+* exposes `OpenFeatureAPI` as a bean, unless the application or another library already has;
+* registers every `FeatureProvider` bean with the API, for the domain named by `@ProviderDomain` or as the default provider;
+* registers a `Client` bean for the default domain and for every domain it knows about, injected with `@FeatureClient("domain")`.
+
+[source,java]
+----
+@Service
+class BillingService {
+
+  private final Client client;
+
+  BillingService(@FeatureClient("billing") Client client) {
+    this.client = client;
+  }
+}
+----
+
+=== Feature flag interfaces
+
+You declare flags on an interface that extends `FeatureFlags`, in the style of Spring Data repositories.
+Each method is a flag, named after the method or by `@FeatureFlag`, and its parameters build the evaluation context:
+
+[source,java]
+----
+@FlagDomain("checkout")
+@CustomizeContext(TenantCustomizer.class)
+public interface CheckoutFlags extends FeatureFlags {
+
+  // The flag "new-checkout-flow", named after the method.
+  boolean newCheckoutFlow(@ContextObject Customer customer, @ContextAttribute("cartTotal") double cartTotal);
+
+  // An explicit key, and a default value.
+  @FeatureFlag(value = "checkout.max-items", defaultValue = "25")
+  int maxItems(@TargetingKey String customerId);
+
+}
+----
+
+* Flag keys are derived from method names in kebab-case by default. The style (`KEBAB_CASE`, `SNAKE_CASE`, `SCREAMING_SNAKE_CASE`, `DOT_CASE`, ...), a prefix, or a strategy of your own is set for the application in `@EnableFeatureFlags`, and overridden with `@FlagNaming` on an interface or method.
+* `@TargetingKey`, `@ContextAttribute` and `@ContextObject` map arguments onto the OpenFeature evaluation context.
+* Context customizers add context that doesn't belong in method signatures, such as the current tenant or user. They apply to the whole application (customizer beans), to one interface, or to one method (`@CustomizeContext`).
+* The return type decides how the flag is evaluated; the default comes from a default method body or `defaultValue`.
+* Interfaces are validated when their proxy is created, so a mistake fails at startup, not on the first call.
+
+The library generates an implementation of each interface.
+Spring Boot applications get one as a bean for every `FeatureFlags` interface in their packages; other applications use `@EnableFeatureFlags`, or `FeatureFlagsFactory` without Spring.
+
+[[choosing-modules]]
+== Choosing modules
+
+The library will be split like link:https://github.com/abstraction4j/abstraction4j-router[Abstraction4j Router], so each application pulls in only what it uses:
+
+----
+abstraction4j-openfeature-core              FeatureFlags, annotations, JDK proxy factory; depends only on the OpenFeature SDK
+ └─ abstraction4j-openfeature-spring        Spring wiring, @EnableOpenFeature, @EnableFeatureFlags
+     └─ abstraction4j-openfeature-spring-boot-autoconfigure   turns the wiring on in Spring Boot
+         └─ abstraction4j-openfeature-spring-boot-starter     the auto-configuration plus Spring Boot
+----
+
+[cols="2,2,4",options="header"]
+|===
+|You are building |Add |Why
+
+|A Spring Boot application
+|`abstraction4j-openfeature-spring-boot-starter`
+|One dependency and no configuration.
+
+|A Spring Boot application or library that manages its Spring Boot dependencies itself, or your own starter
+|`abstraction4j-openfeature-spring-boot-autoconfigure`
+|The same auto-configuration, without the starter's dependency on `spring-boot-starter`.
+
+|A Spring application without Spring Boot
+|`abstraction4j-openfeature-spring`
+|`@EnableOpenFeature` and `@EnableFeatureFlags`. Uses your application's Spring version.
+
+|A plain Java application
+|`abstraction4j-openfeature-core`
+|Feature flag interfaces from `FeatureFlagsFactory`, with no framework.
+|===
+
+== Requirements
+
+* Java 21+
+* The OpenFeature Java SDK
+* Spring Framework 7.0.1+ for `abstraction4j-openfeature-spring`
+* Spring Boot 4.0+ for `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`
+
+All modules will use the group `dev.abstraction4j.openfeature`.
+
+== Building
+
+[source,shell]
+----
+./gradlew build                                    # format check, Checkstyle, tests, coverage and API checks
+----
+
+See link:CONTRIBUTING.adoc[CONTRIBUTING.adoc] for the full set of build tasks and conventions.
+
+== License
+
+Copyright 2026-present the original author or authors.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and limitations under the License.

@@ -1,0 +1,593 @@
+= Abstraction4j OpenFeature: Spring Support Brief
+:author: Joe Chambers
+:icons: font
+:toc: macro
+:toclevels: 2
+:numbered:
+:router: https://github.com/abstraction4j/abstraction4j-router
+:router-files: {router}/blob/main
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+:important-caption: :heavy_exclamation_mark:
+:caution-caption: :fire:
+:warning-caption: :warning:
+endif::[]
+
+This brief describes a set of libraries that make https://openfeature.dev/[OpenFeature] a first-class citizen in Spring applications.
+It has two parts:
+
+. *Wiring*: put `OpenFeatureAPI` and OpenFeature `Client` beans into the application context, and register every `FeatureProvider` bean with the API for its domain.
+. *Feature flag interfaces*: declare feature-flag lookups as interfaces that extend a `FeatureFlags` marker interface, in the style of Spring Data repositories, with each method annotated `@FeatureFlag` and the evaluation context built from the method's arguments and from context customizers.
+
+The project's structure, build, conventions and documentation follow link:{router}[abstraction4j-router], which is the template throughout.
+
+toc::[]
+
+== Why
+
+Evaluating a flag with the plain SDK spreads three concerns through business code: which client (domain) to use, how to build the evaluation context, and what the flag key and default are.
+
+[source,java]
+----
+public Checkout startCheckout(Customer customer, Cart cart) {
+  EvaluationContext context = new MutableContext(customer.id())
+      .add("tier", customer.tier().name())
+      .add("country", customer.country())
+      .add("tenant", TenantHolder.current())
+      .add("cartTotal", cart.total().doubleValue());
+  if (api.getClient("checkout").getBooleanValue("new-checkout-flow", false, context)) {
+    return newCheckout(customer, cart);
+  }
+  return legacyCheckout(customer, cart);
+}
+----
+
+The same key strings, defaults and context-building code get copied wherever the flag is read, and none of it is checked until runtime.
+With a feature flag interface, the flag is declared once and the business code calls a method:
+
+[source,java]
+----
+@FlagDomain("checkout")
+@CustomizeContext(TenantCustomizer.class)
+public interface CheckoutFlags extends FeatureFlags {
+
+  @FeatureFlag("new-checkout-flow")
+  boolean newCheckoutFlow(@ContextObject Customer customer, @ContextAttribute("cartTotal") double cartTotal);
+
+}
+
+public Checkout startCheckout(Customer customer, Cart cart) {
+  if (checkoutFlags.newCheckoutFlow(customer, cart.total().doubleValue())) {
+    return newCheckout(customer, cart);
+  }
+  return legacyCheckout(customer, cart);
+}
+----
+
+== Goals and non-goals
+
+Goals::
+* One dependency (a Spring Boot starter) gives an application `OpenFeatureAPI`, a default `Client`, a `Client` per domain, its `FeatureProvider` beans registered, and a bean for every `FeatureFlags` interface, with no configuration.
+* The same for Spring applications without Spring Boot, through `@EnableOpenFeature` and `@EnableFeatureFlags`, as the router offers `@EnableSpringAbstraction`.
+* Feature flag interfaces usable without Spring (a JDK proxy factory) and registered automatically in Spring.
+* Context customizers that apply to the whole application, to one interface, or to one method.
+* Startup-time validation of feature flag interfaces: a bad return type, missing default or ambiguous parameter fails when the proxy is created, not on the first call.
+* GraalVM native image and Spring AOT support, Java module path support, and Kotlin usability, at the same standard as the router.
+* Works alongside other libraries that expose `OpenFeatureAPI` as a bean or register providers with it themselves: it reuses their API bean and leaves their providers alone.
+
+Non-goals (for the first release)::
+* Writing providers. Providers come from the OpenFeature ecosystem or the application.
+* Web-request context propagation (servlet filters, WebFlux), beyond what a context customizer can do on the calling thread.
+* Kotlin `suspend` flag methods and reactive return types.
+* Mapping object flags onto arbitrary POJOs (see <<open-questions>>).
+
+== Prior art and models
+
+[cols="1,3",options="header"]
+|===
+|Model |What we take from it
+
+|link:{router}[abstraction4j-router]
+|Module split (core / spring / autoconfigure / starter), Gradle build, Spring Java Format, Checkstyle, JaCoCo thresholds, japicmp, CycloneDX, reproducible jars, `module-info` in every module, JSpecify `@NullMarked` packages, AsciiDoc READMEs per module, samples and integration tests (module path, native image, Kotlin).
+Registration through a package-private `BeanDefinitionRegistryPostProcessor` that is also a `BeanRegistrationAotProcessor`, imported idempotently by both the `@Enable...` annotation and the auto-configuration.
+Proxies via Spring AOP `ProxyFactory` in Spring and `java.lang.reflect.Proxy` without it, with the same documented behavior contract.
+
+|Spring Data repositories (for example Spring Data JDBC)
+|A marker interface (`Repository`) that user interfaces extend; discovery by scanning for sub-interfaces (`@EnableJdbcRepositories(basePackages = ...)`, or the auto-configuration packages in Spring Boot); a factory (`JdbcRepositoryFactory.getRepository(type)`) that creates a proxy outside Spring; annotated methods (`@Query`) defining what each method does.
+Here the marker is `FeatureFlags` and the method annotation is `@FeatureFlag`.
+
+|Spring `@HttpExchange`
+|Parameter annotations that map each argument onto part of the outgoing call; here they map onto the evaluation context.
+|===
+
+=== Why not OpenFeature's `java-sdk-contrib`
+
+`java-sdk-contrib` has no Spring wiring or annotation-driven flag lookups, and it isn't a good home for them: it targets Java 11, which would tie this support to Spring versions far older than the ones it is meant for.
+Keeping it in its own project lets it target Java 21, Spring Framework 7 and Spring Boot 4, and use what they offer (records, `MergedAnnotations`, Spring AOT, JSpecify), without holding the contrib providers back or being held back by them.
+
+== Modules
+
+Group `dev.abstraction4j.openfeature`, Java packages and module names under `dev.abstraction4j.openfeature`.
+
+----
+abstraction4j-openfeature-core              FeatureFlags, annotations, JDK proxy factory; depends only on dev.openfeature:sdk
+ └─ abstraction4j-openfeature-spring        Spring wiring, @EnableOpenFeature, @EnableFeatureFlags, Spring AOP proxies
+     └─ abstraction4j-openfeature-spring-boot-autoconfigure   turns the wiring on in Spring Boot; properties
+         └─ abstraction4j-openfeature-spring-boot-starter     the auto-configuration plus spring-boot-starter
+----
+
+[cols="2,2,4",options="header"]
+|===
+|Module |Module name |Contents
+
+|`abstraction4j-openfeature-core`
+|`dev.abstraction4j.openfeature.core`
+|`FeatureFlags`, `@FeatureFlag`, `@FlagDomain`, `@FlagNaming`, `FlagNamingStyle`, `FlagNamingStrategy`, `FlagMethod`, `@TargetingKey`, `@ContextAttribute`, `@ContextObject`, `@CustomizeContext`, `EvaluationContextCustomizer`, `FlagInvocation`, `FeatureFlagsFactory` (JDK proxies), method metadata parsing and validation, argument-to-context mapping.
+Plays the role of router-core and router-jdk combined, since the OpenFeature SDK is an unavoidable dependency.
+
+|`abstraction4j-openfeature-spring`
+|`dev.abstraction4j.openfeature.spring`
+|`@EnableOpenFeature`, `@EnableFeatureFlags`, `@FeatureClient`, `@ProviderDomain`, `@DisableProviderRegistration`, the registrar post-processor, Spring AOP proxies, customizer resolution from the bean factory, `ConversionService` support, AOT hints, lifecycle bean.
+
+|`abstraction4j-openfeature-spring-boot-autoconfigure`
+|`dev.abstraction4j.openfeature.springboot.autoconfigure`
+|`OpenFeatureAutoConfiguration`, `abstraction4j.openfeature.*` properties and their configuration metadata.
+
+|`abstraction4j-openfeature-spring-boot-starter`
+|(no code)
+|The auto-configuration plus `spring-boot-starter`.
+|===
+
+Samples (`samples/jdk`, `samples/spring-boot`, `samples/kotlin`) use the SDK's `InMemoryProvider` so they run with no infrastructure.
+Integration tests mirror the router's: `integration-tests/module-path`, `integration-tests/native-image`, and one where another auto-configuration supplies the `OpenFeatureAPI` bean and registers providers directly.
+
+Requirements, as for the router: Java 21+, Spring Framework 7.0.1+, Spring Boot 4.0+.
+The OpenFeature SDK is an `api` dependency of core; pin the minimum supported SDK version and test it in CI alongside the latest, the way the router tests its oldest Spring versions.
+
+[[wiring]]
+== Part 1: API, providers and clients
+
+=== `OpenFeatureAPI` bean
+
+* Registered as `OpenFeatureAPI.getInstance()` with `destroyMethod = ""`, only if no `OpenFeatureAPI` bean exists (`@ConditionalOnMissingBean` in Boot; a registry check for `@EnableOpenFeature`).
+* Because the API is a JVM-wide singleton, the library never calls `api.shutdown()`.
+On context close it replaces each provider it registered with a no-op provider and removes the hooks it added, so other contexts in the same JVM (typically tests) are not broken.
+* Optional beans applied to the API at startup:
+** `Hook` beans: added with `api.addHooks(...)`, in `@Order` order. A hook bean qualified with `@FeatureClient("domain")` is added to that domain's client instead.
+** An `EvaluationContext` bean with a dedicated qualifier (see <<open-questions>>): set as the API-level context.
+** A `TransactionContextPropagator` bean: set with `api.setTransactionContextPropagator(...)`.
+
+=== Provider registration
+
+Every `FeatureProvider` bean is registered with the API, unless it is annotated `@DisableProviderRegistration` (the counterpart of the router's link:{router-files}/abstraction4j-router-spring/src/main/java/dev/abstraction4j/router/spring/DisableRouter.java[`@DisableRouter`], on the class or `@Bean` method).
+
+* *Domain*: from `@ProviderDomain("billing")` on the provider class or `@Bean` method, or from the property `abstraction4j.openfeature.providers.<beanName>.domain`.
+* *Default provider*: a provider without a domain. If there is exactly one, it is the default; if there are several, the `@Primary` one is the default and any other provider without a domain fails startup with a message naming the beans.
+A provider may be both the default and bound to a domain (`@ProviderDomain(value = "billing", isDefault = true)`).
+* Two providers for the same domain fail startup.
+* *Initialization*: `setProviderAndWait` by default, so the application does not start serving with providers still `NOT_READY`; `abstraction4j.openfeature.wait-for-providers=false` switches to `setProvider`.
+Startup fails if a provider's initialization throws; the timeout comes from the provider (the SDK has no timeout of its own), which the README must call out.
+* *Already registered*: if the API already holds the same provider instance for that domain (for example, by another library's auto-configuration), it is left alone.
+Providers that other code registers with the API directly, without exposing them as beans, need nothing from this library; their domains still get clients (next section).
+
+Registration happens in a `SmartInitializingSingleton` (or `SmartLifecycle` with an early phase), after all singletons exist and before the application starts serving.
+
+=== Client beans
+
+A `Client` bean is registered for the default domain and for every *known domain*, where known means any of:
+
+* the domain of a `FeatureProvider` bean,
+* the `@FlagDomain` of a registered feature flag interface (<<feature-flags>>),
+* listed in `abstraction4j.openfeature.clients` (for domains whose providers are registered with the API directly rather than as beans).
+
+[cols="2,2,3",options="header"]
+|===
+|Client for |Bean name |Inject with
+
+|The default provider
+|`openFeatureClient`, `@Primary`
+|`Client client`
+
+|Domain `billing`
+|`billingOpenFeatureClient`
+|`@FeatureClient("billing") Client client`
+|===
+
+`@FeatureClient` is meta-annotated with `@Qualifier`, and each client bean definition carries a matching `AutowireCandidateQualifier`, so injection by domain works without knowing the bean name.
+Clients are created with `api.getClient(domain)`, which the SDK makes cheap and safe; a client for a domain without its own provider uses the default provider, as OpenFeature specifies.
+
+For domains that are not known at registration time, the library also registers an `OpenFeatureClients` bean: `clients.get("billing")` returns `api.getClient("billing")`.
+
+Registration follows the router's pattern: `@EnableOpenFeature` imports a package-private `ImportBeanDefinitionRegistrar` that idempotently adds a package-private `BeanDefinitionRegistryPostProcessor` (see the router's link:{router-files}/abstraction4j-router-spring/src/main/java/dev/abstraction4j/router/spring/AbstractionRouterImportBeanDefinitionRegistrar.java[`AbstractionRouterImportBeanDefinitionRegistrar`] and link:{router-files}/abstraction4j-router-spring/src/main/java/dev/abstraction4j/router/spring/AbstractionRouterRegistrarPostProcessor.java[`AbstractionRouterRegistrarPostProcessor`]).
+The post-processor resolves provider domains from bean definitions without instantiating beans (`findAnnotationOnBean(..., false)`, type prediction with `allowEagerInit = false`), collects everything first, and then registers, so the registry is not modified mid-scan.
+During AOT processing the generated bean definitions replace the post-processor, as in the router.
+
+[[feature-flags]]
+== Part 2: Feature flag interfaces
+
+=== Declaring feature flags
+
+An application declares flags on an interface that extends `FeatureFlags`.
+`FeatureFlags` is a marker interface with no methods, like Spring Data's `Repository`.
+
+[source,java]
+----
+@FlagDomain("checkout")                        // optional; the default domain otherwise
+@FlagNaming(FlagNamingStyle.KEBAB_CASE)        // optional; overrides the application's naming style
+@CustomizeContext(TenantCustomizer.class)      // applies to every method of this interface
+public interface CheckoutFlags extends FeatureFlags {
+
+  // No @FeatureFlag: the key comes from the method name, "new-flow".
+  // Evaluated as a boolean; false if evaluation fails.
+  boolean newFlow(@TargetingKey String customerId, @ContextAttribute("tier") Tier tier);
+
+  // @FeatureFlag without a key: the key is still "max-items"; the annotation only adds a default,
+  // converted to the return type.
+  @FeatureFlag(defaultValue = "25")
+  @CustomizeContext(CartCustomizer.class)      // applies to this method only
+  int maxItems(@ContextObject Customer customer);
+
+  // A default method body is the default value; it can depend on the arguments.
+  // Default methods need @FeatureFlag to be evaluated; the key is "banner-text".
+  @FeatureFlag
+  default String bannerText(@TargetingKey String customerId, Locale locale) {
+    return locale.getLanguage().equals("de") ? "Willkommen" : "Welcome";
+  }
+
+  // An explicit key always wins over the naming style.
+  // Full evaluation details: value, variant, reason, error code, metadata.
+  @FeatureFlag("pricing.model.v2")
+  FlagEvaluationDetails<String> pricingModel(EvaluationContext context);
+
+  // Not annotated and default: invoked directly, never evaluated.
+  default boolean anyNewFeature(String customerId) {
+    return newFlow(customerId, Tier.STANDARD) || maxItems(Customer.anonymous()) > 25;
+  }
+
+}
+----
+
+* Every abstract method is a flag. `@FeatureFlag` is optional on abstract methods: it sets an explicit key (`value` or `key`) and a `defaultValue`. Without a key, the key is derived from the method name (see <<flag-names>>).
+* Default methods are flags only when annotated `@FeatureFlag`; otherwise they are ordinary helper methods.
+* `@FlagDomain` on the interface selects the OpenFeature domain, and so the `Client`. A type-level annotation is clearer than a generic parameter on `FeatureFlags`: Spring Data needs generics for entity and ID types, and this library has nothing equivalent.
+* Interfaces can extend each other: `CheckoutFlags extends CommonFlags`, where `CommonFlags extends FeatureFlags`, inherits `CommonFlags`' methods and its type-level `@FlagDomain`, `@FlagNaming` and `@CustomizeContext`.
+Type-level annotations are collected with Spring's `MergedAnnotations` and `SearchStrategy.TYPE_HIERARCHY` (core needs an equivalent of its own, or a small dependency on `spring-core`; see <<open-questions>>).
+If one interface inherits two different `@FlagDomain` values, proxy creation fails.
+
+[[flag-names]]
+=== Flag names
+
+When a flag method has no explicit key, a `FlagNamingStrategy` turns the method into a flag key:
+
+[source,java]
+----
+@FunctionalInterface
+public interface FlagNamingStrategy {
+
+  String flagKey(FlagMethod method);
+
+}
+----
+
+`FlagMethod` exposes the method, its declaring interface and the interface being proxied, so a strategy can, for example, prefix keys with the domain.
+
+Built-in styles::
+`FlagNamingStyle` provides the common cases. Each one splits the method name into words and joins them again:
++
+[cols="2,2,2",options="header"]
+|===
+|Style |`bannerText` |`newUIFlowV2`
+
+|`METHOD_NAME` (unchanged) |`bannerText` |`newUIFlowV2`
+|`KEBAB_CASE` |`banner-text` |`new-ui-flow-v2`
+|`SNAKE_CASE` |`banner_text` |`new_ui_flow_v2`
+|`SCREAMING_SNAKE_CASE` |`BANNER_TEXT` |`NEW_UI_FLOW_V2`
+|`DOT_CASE` |`banner.text` |`new.ui.flow.v2`
+|`PASCAL_CASE` |`BannerText` |`NewUiFlowV2`
+|===
++
+Words are split at lower-to-upper case changes, before the last capital of a run of capitals (`UIFlow` is `UI` and `Flow`), and between letters and digits only where a capital starts the digits' word (`flowV2` is `flow` and `V2`; `oauth2Login` is `oauth2` and `Login`).
+The splitting rules are shared by every style and tested on their own, since they are where naming bugs come from.
+
+Prefix::
+`@FlagNaming(prefix = "checkout.")` puts a fixed prefix in front of every derived key (`checkout.banner-text`).
+Explicit keys are used as written and never get the prefix.
+
+Custom strategies::
+`@FlagNaming(strategy = TeamKeyNaming.class)` uses a `FlagNamingStrategy` of your own instead of a style.
+It is resolved like a context customizer: the bean of that type in Spring, or an instance created with `AutowireCapableBeanFactory.createBean` if there is none; in core, an instance registered on the factory or created with its no-argument constructor.
+
+Levels and precedence::
+Naming is configured at the same levels as context customizers, and the most specific one wins:
++
+. an explicit key in `@FeatureFlag("...")`, if it has text;
+. `@FlagNaming` on the method;
+. `@FlagNaming` on the interface, or on the nearest interface it extends that has one;
+. the application: `@EnableFeatureFlags(naming = @FlagNaming(...))`, a `FlagNamingStrategy` bean, or the `abstraction4j.openfeature.feature-flags.naming` property in Spring Boot; `FeatureFlagsFactory.Builder.naming(...)` without Spring;
+. the library default, `KEBAB_CASE` (see <<open-questions>>).
++
+`@FlagNaming` works as a meta-annotation, like `@CustomizeContext`, so a team can define `@TeamFlags` once with its style and prefix.
+
+A key in `@FeatureFlag` is explicit only if it has text: `@FeatureFlag`, `@FeatureFlag("")` and `@FeatureFlag(" ")` all derive the key from the method name.
+The built-in styles always produce a key with text, because method names are never empty.
+Keys are derived once, when the proxy is created, and validated: proxy creation fails if a custom `FlagNamingStrategy` returns `null` or a blank key (the only way a flag can end up without a key), and if two methods with different signatures share a key but declare different return types.
+Overloads with the same return type may share a key; they evaluate the same flag with different context.
+
+=== Creating proxies
+
+Without Spring (core module), in the style of Spring Data's repository factories:
+
+[source,java]
+----
+FeatureFlagsFactory factory = FeatureFlagsFactory.builder()
+    .api(OpenFeatureAPI.getInstance())          // client resolved per interface from its @FlagDomain
+    .customizer(new RequestIdCustomizer())      // application-level customizer
+    .customizer(new TenantCustomizer())         // instance used for @CustomizeContext(TenantCustomizer.class)
+    .naming(FlagNamingStyle.SNAKE_CASE)         // application-level naming; or .naming(FlagNamingStrategy)
+    .build();
+
+CheckoutFlags flags = factory.create(CheckoutFlags.class);
+----
+
+A builder variant takes a `Client` directly, overriding the interface's domain, for tests and for applications that manage clients themselves.
+
+In Spring, feature flag interfaces are registered as beans:
+
+* `@EnableFeatureFlags(basePackages = "com.example.flags")` (or `basePackageClasses`) scans for interfaces that extend `FeatureFlags`, as `@EnableJdbcRepositories` scans for repositories. With no packages it scans the package of the annotated class. It imports `@EnableOpenFeature`.
+It also carries the application-level defaults for the interfaces it registers:
++
+[source,java]
+----
+@Configuration
+@EnableFeatureFlags(basePackages = "com.example.flags",
+    naming = @FlagNaming(value = FlagNamingStyle.SNAKE_CASE, prefix = "shop."),
+    customizers = { RequestIdCustomizer.class, TenantCustomizer.class })
+class FeatureFlagConfiguration {
+}
+----
++
+Classes in `customizers` are resolved like `@CustomizeContext` classes and run as application-level customizers, before customizer beans.
+If an application declares `@EnableFeatureFlags` more than once with different packages, each declaration's defaults apply only to the interfaces it scans.
+* In Spring Boot, the auto-configuration scans the auto-configuration packages (the `@SpringBootApplication` package) unless the application declares `@EnableFeatureFlags` itself; `abstraction4j.openfeature.feature-flags.scan=false` turns scanning off.
+* `FeatureFlags` itself, and interfaces annotated `@NoFeatureFlagsBean` (the counterpart of Spring Data's `@NoRepositoryBean`), are not registered; this is how shared base interfaces such as `CommonFlags` are kept from becoming beans of their own.
+* Each proxy bean is named after the interface (`checkoutFlags`), is a Spring AOP proxy, and gets the `Client` bean for its domain and its resolved customizers.
+
+=== Return types
+
+[cols="2,2,3",options="header"]
+|===
+|Return type |Evaluated with |Default when no default is declared
+
+|`boolean`, `Boolean`
+|`getBooleanDetails`
+|`false`
+
+|`String`
+|`getStringDetails`
+|required
+
+|`int`, `Integer`
+|`getIntegerDetails`
+|required
+
+|`double`, `Double`
+|`getDoubleDetails`
+|required
+
+|`enum`
+|`getStringDetails`, then the constant with that name
+|required; an unknown name is treated as an evaluation error and returns the default
+
+|`Value`, `Structure`, `Map<String, Object>`, `List<?>`
+|`getObjectDetails`
+|required
+
+|`FlagEvaluationDetails<T>`, for any `T` above
+|as for `T`
+|as for `T`
+
+|Anything else (Spring module only)
+|the flag type chosen from `defaultValue`, converted by the `ConversionService`
+|required
+|===
+
+Other numeric types (`long`, `BigDecimal`) and `Optional<T>` are <<open-questions,open questions>>.
+
+The default value comes from, in order: the default method body (called with the same arguments), `defaultValue` (converted from `String`), and the "default when not declared" column.
+If none applies, proxy creation fails.
+
+=== Context from parameters
+
+Each call starts the invocation context from the method's parameters:
+
+[cols="2,4",options="header"]
+|===
+|Parameter |Contributes
+
+|`@TargetingKey` on a `String` (or any type, via `toString()`)
+|The targeting key. At most one per method; `null` means no targeting key.
+
+|`@ContextAttribute("name")`
+|An attribute. `String`, `Boolean`, `Integer`, `Double`, `Instant`, `Structure`, `Value`, `Map` and `List` map directly; `long`/`short`/`byte` widen to `Integer` when they fit, otherwise fail; enums use `name()`; anything else is converted to `String` (Spring: `ConversionService`; core: `toString()`).
+
+|`@ContextObject` on a record or JavaBean
+|One attribute per record component or bean property, optionally under a prefix (`@ContextObject(prefix = "customer.")`).
+A component annotated `@TargetingKey` supplies the targeting key.
+Nested records become `Structure` values.
+
+|`EvaluationContext`
+|Merged into the invocation context; explicitly annotated parameters win.
+
+|Unannotated parameter of another type
+|An attribute named after the parameter. Requires compiling with `-parameters`; without parameter names, proxy creation fails and asks for `@ContextAttribute`.
+|===
+
+Rules:
+
+* `null` arguments add nothing; they never become a `null` attribute.
+* Duplicate attribute names on one method fail proxy creation.
+* Context metadata (accessors, names, converters) is worked out once per method when the proxy is created and cached, as `RoutingImplementationFinder` caches its parameter choice.
+
+[[context-customizers]]
+=== Context customizers
+
+Some context doesn't belong in method signatures: the current tenant, the authenticated principal, a request header, a value derived from an argument (a customer's segment, looked up from the targeting key).
+Context customizers add it.
+
+[source,java]
+----
+@FunctionalInterface
+public interface EvaluationContextCustomizer {
+
+  void customize(FlagInvocation invocation, MutableContext context);
+
+}
+----
+
+`FlagInvocation` exposes the interface, method, flag key, domain and arguments.
+
+Customizers are declared at three levels:
+
+[cols="1,3,3",options="header"]
+|===
+|Level |Declared with |Resolved as
+
+|Application
+|`@EnableFeatureFlags(customizers = ...)`; `EvaluationContextCustomizer` beans; `FeatureFlagsFactory.Builder.customizer(...)` without Spring
+|The `@EnableFeatureFlags` classes in the order listed, then all customizer beans, in `@Order` order. A customizer bean annotated `@FlagDomain("checkout")` applies only to interfaces of that domain.
+
+|Interface
+|`@CustomizeContext(TenantCustomizer.class)` on the interface or on an interface it extends
+|Spring: the bean of that type; if there is none, an instance created with `AutowireCapableBeanFactory.createBean`, so it can still have dependencies injected. Core: the instance registered on the factory, or one created with its no-argument constructor.
+
+|Method
+|`@CustomizeContext(CartCustomizer.class)` on the method
+|As for the interface level.
+|===
+
+Order and precedence::
+The context is built from the parameters first, then the customizers run from broadest to narrowest: application, then interface (from the most general super-interface to the interface itself), then method; within one `@CustomizeContext`, in the order listed.
+Each customizer sees everything already in the context, so it can enrich it (derive an attribute from the targeting key) rather than work blind, and the narrower level wins when two set the same attribute.
+A customizer that must not override an explicit argument checks for the attribute before setting it; the README documents this pattern.
+
+Composed annotations::
+`@CustomizeContext` works as a meta-annotation, so an application can define `@TenantAware` once and put it on interfaces or methods instead of repeating customizer classes:
++
+[source,java]
+----
+@Retention(RetentionPolicy.RUNTIME)
+@Target({ ElementType.TYPE, ElementType.METHOD })
+@CustomizeContext(TenantCustomizer.class)
+public @interface TenantAware {
+}
+----
+
+Opting out::
+`@CustomizeContext(value = ..., inherit = false)` on a method skips the interface-level customizers for that method.
+`@CustomizeContext(excludeGlobal = true)` on an interface or method skips the application-level ones, for flags that must not carry user data.
+
+Ambiguous beans::
+If several beans have the customizer type, `@CustomizeContext(beanName = "...")` picks one; otherwise startup fails naming the candidates.
+
+Resolution happens once::
+Each method's customizer chain is resolved when the proxy is created and cached, so a call does no annotation lookups or bean lookups.
+
+Customizers run on the calling thread, so thread-bound data (security context, request attributes, MDC) is available.
+
+The resulting context is the OpenFeature *invocation* context.
+OpenFeature merges it with the API, transaction and client contexts in the usual order (API, transaction, client, invocation, then hooks), so the library never merges those itself.
+
+A default method on `FeatureFlags` that subinterfaces override (`customizeContext(...)`) was considered and rejected: interfaces can't have dependencies injected, and it mixes a hook into what should be a pure flag declaration.
+
+== Behavior
+
+Like the router's link:{router-files}/README.adoc#behavior[_Behavior_ section], the README must state the contract all feature flag proxies share, and tests must cover each point for both the JDK and Spring proxies.
+
+Evaluation::
+Each call on a flag method (an abstract method, or a default method annotated `@FeatureFlag`) evaluates the flag exactly once, under its explicit or derived key, through the client for the interface's domain, with the built invocation context and the default value.
+
+Errors::
+Evaluation never throws, following OpenFeature: provider errors, type mismatches and unknown enum names return the default value, and for `FlagEvaluationDetails` the error code and message are populated.
+Exceptions thrown while building the context (a customizer, a conversion) or by a default method body propagate unchanged.
+
+Validation::
+Proxy creation fails with `IllegalArgumentException` for: a type that is not an interface or doesn't extend `FeatureFlags`, a custom naming strategy that returns `null` or a blank key, methods that share a key but declare different return types, an unsupported return type, a missing default where one is required, a `defaultValue` that can't be converted, more than one targeting key, duplicate attribute names, missing parameter names, conflicting inherited `@FlagDomain` values, `@FlagNaming` with both a style and a strategy, or a customizer or naming strategy that can't be resolved.
+In Spring, this happens at startup.
+
+Default methods::
+A default method without `@FeatureFlag` is invoked directly on the proxy.
+A default method with `@FeatureFlag` is evaluated; its body supplies the default value.
+
+Object methods::
+`equals`, `hashCode` and `toString` never evaluate a flag.
+`toString` names the interface and domain.
+
+Thread safety::
+Proxies are thread-safe; customizers and converters must be too.
+
+Visibility::
+Package-private interfaces work, as with the router (the same `opens` guidance on the module path).
+
+== Spring Boot properties
+
+[cols="3,1,4",options="header"]
+|===
+|Property |Default |Description
+
+|`abstraction4j.openfeature.enabled` |`true` |Turn the whole auto-configuration off.
+|`abstraction4j.openfeature.wait-for-providers` |`true` |Register providers with `setProviderAndWait` rather than `setProvider`.
+|`abstraction4j.openfeature.providers.<bean>.domain` |none |Domain for a provider bean, as an alternative to `@ProviderDomain`.
+|`abstraction4j.openfeature.clients` |empty |Extra domains to register `Client` beans for.
+|`abstraction4j.openfeature.feature-flags.scan` |`true` |Scan the auto-configuration packages for `FeatureFlags` interfaces.
+|`abstraction4j.openfeature.feature-flags.naming` |`kebab-case` |Application-level `FlagNamingStyle` for derived flag keys, when no `@EnableFeatureFlags` or `FlagNamingStrategy` bean sets one.
+|`abstraction4j.openfeature.feature-flags.naming-prefix` |none |Prefix for derived flag keys.
+|===
+
+Ship `spring-configuration-metadata.json` (hand-written, as in the router, or generated).
+The `OpenFeatureAPI` bean is `@ConditionalOnMissingBean`, so one from the application or another library wins; libraries that supply it are expected to order their auto-configuration before this one.
+
+== Native images and AOT
+
+* Client and feature flag bean definitions are generated at build time; the post-processor is excluded from the AOT context, as in the router. Scanning therefore happens at build time too.
+* Each feature flag interface contributes JDK proxy hints (`AopProxyUtils.completeJdkProxyInterfaces`) and reflection hints for its methods, for `@ContextObject` record components and bean properties, for enums it returns, and for customizer and naming strategy classes created reflectively.
+Generated registrations are placed next to the interface so non-public interfaces work.
+* Proxies created by hand with `FeatureFlagsFactory` need the hints documented in the README, as the router documents link:{router-files}/README.adoc#native-images[`RouterHints`].
+* `integration-tests/native-image` builds and runs a native image with a scanned feature flag interface, a hand-made proxy, `@ContextObject` on a record, an enum return type, and customizers at all three levels.
+
+== Testing
+
+* Unit and Spring tests use the SDK's `InMemoryProvider`; no Docker in the library modules.
+* Naming tests cover every style against a shared table of method names (acronyms, digits, single words, leading capitals), the prefix, custom strategies, every precedence level, blank `@FeatureFlag` keys falling back to the method name, and custom strategies that return `null` or a blank key.
+* Customizer tests cover every level, their order, inheritance through super-interfaces, composed annotations, `inherit = false`, `excludeGlobal`, domain-limited application customizers, and bean versus non-bean customizer classes.
+* Because `OpenFeatureAPI` is a singleton, every test that touches it must leave it as it found it. Provide (internally at first) a JUnit extension that resets providers, hooks and contexts after each test, and run test classes that use it in the same fork without parallelism.
+* One integration test proves coexistence with an auto-configuration that supplies its own `OpenFeatureAPI` bean and registers providers directly: one `OpenFeatureAPI` bean, its providers untouched, client beans for its domains via `abstraction4j.openfeature.clients`.
+* Same thresholds as the router: 90% line and 80% branch coverage for library modules, Checkstyle with no warnings, Spring Java Format, japicmp once there is a baseline.
+
+== Delivery plan
+
+. *Scaffold*: copy the router's Gradle build (link:{router-files}/build.gradle[`build.gradle`], link:{router-files}/settings.gradle[`settings.gradle`], link:{router-files}/gradle/libs.versions.toml[`gradle/libs.versions.toml`]), conventions (link:{router}/tree/main/src/config/checkstyle[`src/config/checkstyle`]) and CI (link:{router}/tree/main/.github[`.github`]); rename group, modules and packages; empty modules build.
+. *Core feature flags*: `FeatureFlags`, annotations, metadata parsing and validation, context from parameters, `FeatureFlagsFactory` with JDK proxies, the behavior tests. JDK sample.
+. *Core naming*: word splitting, `FlagNamingStyle`, `FlagNamingStrategy`, `@FlagNaming` at method, interface and factory level, prefix, key validation.
+. *Core customizers*: `EvaluationContextCustomizer`, `@CustomizeContext` at all three levels, composed annotations, opt-outs, chain resolution and caching.
+. *Spring wiring*: `OpenFeatureAPI` bean, provider registration, client beans and `@FeatureClient`, lifecycle and cleanup, `@EnableOpenFeature`.
+. *Spring feature flags*: `@EnableFeatureFlags` scanning with its `naming` and `customizers` defaults, `FlagNamingStrategy` beans, `@NoFeatureFlagsBean`, Spring AOP proxies, customizers resolved from the bean factory, `ConversionService`.
+. *Spring Boot*: auto-configuration, properties, starter, Spring Boot sample.
+. *AOT, native image, module path*: hints, generated registrations, integration tests.
+. *Interop and docs*: coexistence test, Kotlin sample, README per module, root README with _Why_, _Choosing modules_, _Getting started with Spring Boot_, _Behavior_, _Limitations_, as in the router.
+
+[[open-questions]]
+== Open questions
+
+. *Default naming style.* `KEBAB_CASE` matches how most OpenFeature flags are named; `METHOD_NAME` is the least surprising. Changing the default after the first release changes every derived key, so it has to be decided up front.
+. *Accessor prefixes.* Should naming strip leading `is`, `has` or `get` (`isNewFlow` becoming `new-flow`), as an opt-in `@FlagNaming(stripPrefixes = ...)`, or is an explicit key enough for those cases?
+. *Names.* `FeatureFlags`, `@FeatureFlag`, `@FlagDomain`, `@FlagNaming` and `@CustomizeContext` are settled in this brief. Still open: `@EnableOpenFeature` and `@EnableFeatureFlags` as two annotations, or one; `@NoFeatureFlagsBean`. Decide before the first release; renames after that need japicmp exceptions.
+. *Annotation merging in core.* Core has no Spring dependency. Either implement inherited and composed-annotation lookup for `@FlagDomain`, `@FlagNaming` and `@CustomizeContext` in core, or let core depend on `spring-core` for `MergedAnnotations` (which would make core less useful outside Spring).
+. *Unannotated parameters.* Treat them as attributes named after the parameter (convenient, depends on `-parameters`), or require an annotation on every parameter (explicit)?
+. *Customizer precedence.* This brief runs customizers after the parameters so they can enrich the context. The alternative, parameters last so explicit arguments always win, is simpler to explain but stops customizers from deriving values from the arguments. Confirm with real use cases.
+. *Default providers.* Fail on several providers without a domain and no `@Primary` (proposed), or use the bean name as the domain?
+. *Global evaluation context.* Is an `EvaluationContext` bean with a dedicated qualifier the right way to set the API-level context, given that application-level customizers now cover most of the same ground?
+. *Return types.* Support `long`/`BigDecimal` (converted from integer or double flags, failing on overflow)? `Optional<T>`, and if so is it empty on error, or on `DEFAULT` reason too? Map object flags onto POJOs through Jackson when it is present?
+. *Strict mode.* An opt-in way to throw (`FlagEvaluationException`) instead of returning the default on evaluation errors?
+. *Observability.* Bridge OpenFeature provider events to Spring `ApplicationEvent`s, an Actuator health indicator from provider state, and Micrometer metrics through a hook: in this project, or in a separate module later?
+. *Client beans for unknown domains.* Is `abstraction4j.openfeature.clients` plus `OpenFeatureClients` enough, or should the post-processor also scan `@FeatureClient` injection points for domains?

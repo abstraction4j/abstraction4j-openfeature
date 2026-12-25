@@ -1,0 +1,283 @@
+= Contributing to Abstraction4j
+:toc: macro
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+:important-caption: :heavy_exclamation_mark:
+:caution-caption: :fire:
+:warning-caption: :warning:
+endif::[]
+
+Thanks for your interest in *Abstraction4j*!
+We want contributing to be as easy and transparent as possible.
+These are the guidelines we ask contributors to follow.
+
+toc::[]
+
+== Questions
+
+Start with the link:README.adoc[README], which covers setup, usage and known limitations.
+
+IMPORTANT: Before opening a new issue, search the https://github.com/abstraction4j/abstraction4j-openfeature/issues[GitHub Issues].
+Someone may already have asked the same question or found a solution.
+
+== Bugs
+
+If you find a bug or unexpected behavior, open an issue on https://github.com/abstraction4j/abstraction4j-openfeature/issues[GitHub Issues]
+and fill in the link:.github/ISSUE_TEMPLATE.md[issue template].
+
+* Use a clear, descriptive title.
+* Include the Abstraction4j, Java, OpenFeature SDK, provider and (if relevant) Spring / Spring Boot versions.
+* Describe what you expected to happen, what happened instead, and why.
+* Format logs, configuration, flag definitions and code snippets as code blocks.
+
+Before we fix a bug we need to reproduce it.
+Please include a minimal reproduction as a JUnit test, using the OpenFeature SDK's `InMemoryProvider` where you can.
+It lets us confirm the bug quickly (or point out a usage problem) and makes sure we fix the right thing.
+
+== New features
+
+Propose a new feature by opening an issue.
+
+CAUTION: Please open an issue describing your idea _before_ starting a pull request,
+so we can agree that the change fits the project before you invest time in it.
+
+For larger features, outline the design in the issue so it can be discussed.
+This helps coordinate work, avoids duplicated effort, and makes it more likely the change is accepted.
+
+== Pull requests
+
+We use https://docs.github.com/en/get-started/using-github/github-flow[GitHub Flow].
+
+. Fork the repository and create a branch from `main`, named as described in <<Naming branches, commits and pull requests>>.
+. Make your change, with tests (see <<Tests>>).
+. Run `./gradlew format`, then `./gradlew build`, and make sure it passes.
+. Keep public APIs backward compatible where possible, and document public classes and methods with Javadoc.
+. Follow the <<Code style>>.
+. Write commit messages in the same format as pull request titles, for example `fix/#123 Short description of the change`.
+. Open the pull request and take part in the code review.
+. If you changed public API or behavior, update link:README.adoc[README.adoc] in the same pull request.
+
+=== Naming branches, commits and pull requests
+
+Every pull request starts from an issue, and its branch, commits and title say what kind of change it is and which issue it belongs to.
+
+Branches are named `<type>/#<issue>_<short_description>`, in lowercase, with words separated by underscores:
+
+[source,text]
+----
+feat/#15_context_customizers
+fix/#42_null_targeting_key
+docs/#51_spring_boot_readme
+----
+
+Commit messages and pull request titles are `<type>/#<issue> Short description of the change`, in plain English, in the imperative mood and without a trailing period.
+Pull requests are squash-merged with their title as the commit message, so the title is what ends up in the history of `main`.
+Reference the issue in the pull request description with `Closes #123`, so merging the pull request closes it.
+
+[source,text]
+----
+feat/#15 Add context customizers
+----
+
+Use one of these types:
+
+[cols="1,3",options="header"]
+|===
+|Type |Use for
+
+|`feat`
+|A new feature or public API.
+
+|`fix`
+|A bug fix.
+
+|`docs`
+|Documentation only: READMEs, Javadoc, the documentation site.
+
+|`refactor`
+|A code change that neither fixes a bug nor adds a feature.
+
+|`perf`
+|A change that improves performance (include before and after measurements).
+
+|`test`
+|Adding or fixing tests only.
+
+|`build`
+|The Gradle build, dependencies or publishing.
+
+|`ci`
+|GitHub Actions workflows and scripts.
+
+|`chore`
+|Anything else that doesn't change the library, such as repository settings.
+|===
+
+Dependabot names its own branches and pull requests; leave them as they are.
+
+== Building
+
+Requirements:
+
+* Java 21 or later
+* No local Gradle installation is needed; use the wrapper.
+
+[source,shell]
+----
+./gradlew format                                        # apply Spring Java Format to all sources
+./gradlew build                                         # check formatting, compile, test and package all modules
+./gradlew :abstraction4j-openfeature-spring:test        # test a single module
+./gradlew publishToMavenLocal                           # install snapshots into ~/.m2
+----
+
+`build` also:
+
+* fails if a library module's coverage drops below 90% of lines or 80% of branches (the aggregated JaCoCo report is in `build/reports/jacoco/testCodeCoverageReport/`);
+* compares the public and protected API with the release named by `apiBaselineVersion` in `gradle.properties`, and fails on incompatible changes (report in `<module>/build/reports/japicmp/`).
+A deliberate breaking change needs a new minor version before 1.0, or a new major version after it, and a note in link:RELEASE_NOTES.adoc[RELEASE_NOTES.adoc].
+
+To test against other Spring or OpenFeature SDK versions, override them on the command line, as the minimum-version CI jobs do:
+
+[source,shell]
+----
+./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0
+----
+
+=== Project layout
+
+[cols="1,3",options="header"]
+|===
+|Module |Contents
+
+|`abstraction4j-openfeature-core`
+|`FeatureFlags`, the flag and context annotations, `EvaluationContextCustomizer` and `FeatureFlagsFactory` (JDK proxies). Depends only on the OpenFeature SDK; must stay free of framework dependencies.
+
+|`abstraction4j-openfeature-spring`
+|The `OpenFeatureAPI`, provider and client wiring, `@EnableOpenFeature`, `@EnableFeatureFlags` and the registration behind them, and Spring AOP proxies. Spring is a `compileOnly` dependency.
+
+|`abstraction4j-openfeature-spring-boot-autoconfigure`
+|Spring Boot auto-configuration and its properties, in `dev.abstraction4j.openfeature.springboot.autoconfigure`. Keep Spring-only logic in `abstraction4j-openfeature-spring`.
+
+|`abstraction4j-openfeature-spring-boot-starter`
+|Spring Boot starter with no code: depends on the auto-configuration and `spring-boot-starter`.
+
+|`samples/*`
+|Runnable samples (`abstraction4j-openfeature-sample-*`), using the SDK's `InMemoryProvider`. Built, formatted and checked like the library, but never published. Keep them working when the API changes.
+
+|`integration-tests/*`
+|Module path, GraalVM native image and interoperability tests (`abstraction4j-openfeature-it-*`). The native image test needs GraalVM, so `build` only compiles it; CI runs it.
+|===
+
+Dependency versions live in link:gradle/libs.versions.toml[gradle/libs.versions.toml].
+The Spring modules target Spring Framework 7 and Spring Boot 4.
+Framework dependencies should be `compileOnly` so the library doesn't dictate versions to applications; the starter is the only module that depends on Spring Boot directly.
+
+The design of the Spring support is described in link:src/docs/spring-brief.adoc[src/docs/spring-brief.adoc].
+
+=== Public API
+
+Each module exposes as little as possible: the types named in its README.
+Everything else (proxy handlers, registrars, post-processors, metadata parsing) is package-private.
+Keep new types package-private unless users need them, because every public type is a compatibility commitment.
+Behavior changes must be reflected in the _Behavior_ section of link:README.adoc[README.adoc].
+
+=== Documentation
+
+The root link:README.adoc[README.adoc] explains the library as a whole: why it exists, how it works, which module to choose and why, and the behavior shared by every feature flag proxy.
+Each published module has its own `README.adoc` with its Maven and Gradle (Groovy) coordinates, setup and details.
+When you change a module, update its README; when you add a module, give it a README and add it to _Choosing modules_ in the root README.
+
+Link between READMEs with `xref:` (for example `xref:../README.adoc#behavior[Behavior]`) so the links work both on GitHub and in the documentation site, and to the samples with `+link:{source-root}samples/...[]+`.
+
+The READMEs are also published as a documentation site, with each module's Javadoc, at https://abstraction4j.github.io/abstraction4j-openfeature/:
+
+[source,shell]
+----
+./gradlew site                                     # build/site; open build/site/README.html
+----
+
+Pull request builds upload the site as the `docs-site` artifact.
+After a release, the link:.github/workflows/docs.yml[Docs workflow] publishes it in a folder of its own (`/0.1.0/`), but only once that version is on Maven Central.
+
+IMPORTANT: Each module must use its own packages.
+Two modules must never share a package (for example, `dev.abstraction4j.openfeature.spring`), because split packages break the Java module system.
+
+== Code style
+
+* Java code follows the https://github.com/spring-io/spring-javaformat[Spring Java Format] style (tab indentation), enforced by the build.
+Run `./gradlew format` to apply it; `./gradlew build` fails on unformatted code via the `checkFormat` task.
+IDE plugins for IntelliJ IDEA and Eclipse are available from the same project, but the Gradle build is the source of truth.
+* https://checkstyle.org/[Checkstyle] runs Spring's rule set (`spring-javaformat-checkstyle`) as part of `./gradlew build`.
+The configuration lives in link:src/config/checkstyle[src/config/checkstyle]; add project-specific exceptions to `checkstyle-suppressions.xml`, not inline.
+Rules that most often catch new contributors:
+** Every Java file starts with the Apache 2.0 license header (copy it from any existing file).
+** Fields are always accessed through `this.`.
+** Lambda parameters are always in parentheses: `(context) -> ...`.
+** Ternary conditions are in parentheses: `(value != null) ? value : other`.
+** Imports are grouped `java.*`/`javax.*`, then third-party, then `dev.abstraction4j.*`, with static imports last.
+** Caught exceptions are named `ex`.
+* Every package has a `package-info.java` annotated with JSpecify's `@NullMarked`.
+Mark anything that can be `null` with `@Nullable`.
+* Public classes and methods need Javadoc with `@since` set to the version that introduces them.
+* Prefer small, focused classes and follow https://gist.github.com/wojteklu/73c6914cc446146b8b533c0988cf8d29[Clean Code] principles.
+
+== Tests
+
+We use https://junit.org/[JUnit 5], https://assertj.github.io/doc/[AssertJ] and https://site.mockito.org/[Mockito], with static imports.
+
+* Test classes are package-private and named `*Tests` (for example, `FeatureFlagsFactoryTests`).
+* Stub with BDDMockito (`given(...)`, `willReturn(...)`, `willThrow(...)`); Checkstyle rejects `Mockito.when` and `doThrow`.
+* Evaluate flags against the OpenFeature SDK's `InMemoryProvider` rather than mocking `Client`, so tests exercise real evaluation, defaults and error handling.
+* `OpenFeatureAPI` is a JVM-wide singleton: every test that sets providers, hooks or contexts on it must reset them afterwards.
+
+* Structure tests as _Arrange / Act / Assert_ and keep the _Act_ step as small as possible.
+* Separate the sections with a blank line rather than `// Given`, `// When`, `// Then` comments.
+Extract a private helper method if the setup gets long.
+* Name tests `subject_scenario`, for example `providerError_returnsDefaultValue`.
+* Test Spring wiring with `ApplicationContextRunner` instead of a full `@SpringBootTest`.
+It's faster and makes the configuration under test explicit.
+* New code should come with tests that cover its branches. Check the JaCoCo report after `./gradlew build`.
+
+[source,java,title='Example test structure and conventions']
+----
+@Test
+void missingFlag_returnsDefaultValue() {
+	CheckoutFlags flags = FeatureFlagsFactory.builder()
+		.client(clientWithFlags(Map.of()))
+		.build()
+		.create(CheckoutFlags.class);
+
+	int maxItems = flags.maxItems("customer-1");
+
+	assertThat(maxItems).isEqualTo(25);
+}
+----
+
+[source,java,title='Example Spring wiring test']
+----
+private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+		.withConfiguration(AutoConfigurations.of(OpenFeatureAutoConfiguration.class));
+
+@Test
+void autoConfiguration_registersClientForProviderDomain() {
+	contextRunner
+			.withUserConfiguration(BillingProviderConfiguration.class)
+			.run((context) -> {
+				assertThat(context).hasNotFailed();
+				assertThat(context).hasBean("billingOpenFeatureClient");
+			});
+}
+----
+
+== License
+
+By contributing, you agree that your contributions will be licensed under the
+link:LICENSE.txt[Apache License, Version 2.0].
+
+== References
+
+These guidelines are adapted from the contribution guidelines of
+https://github.com/resilience4j/resilience4j/blob/master/CONTRIBUTING.adoc[Resilience4j],
+https://github.com/facebook/draft-js/blob/a9316a723f9e918afde44dea68b5f9f39b7d9b00/CONTRIBUTING.md[Facebook's Draft]
+and https://github.com/angular/angular/blob/main/CONTRIBUTING.md[Angular].
