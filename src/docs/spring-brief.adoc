@@ -140,6 +140,7 @@ Plays the role of router-core and router-jdk combined, since the OpenFeature SDK
 |===
 
 Samples (`samples/jdk`, `samples/spring-boot`, `samples/kotlin`) use the SDK's `InMemoryProvider` so they run with no infrastructure.
+`samples/spring-boot` is a complete application that shows every feature; see <<sample-application>>.
 Integration tests mirror the router's: `integration-tests/module-path`, `integration-tests/native-image`, and one where another auto-configuration supplies the `OpenFeatureAPI` bean and registers providers directly.
 
 Requirements, as for the router: Java 21+, Spring Framework 7.0.1+, Spring Boot 4.0+.
@@ -555,6 +556,183 @@ Generated registrations are placed next to the interface so non-public interface
 * Proxies created by hand with `FeatureFlagsFactory` need the hints documented in the README, as the router documents link:{router-files}/README.adoc#native-images[`RouterHints`].
 * `integration-tests/native-image` builds and runs a native image with a scanned feature flag interface, a hand-made proxy, `@ContextObject` on a record, an enum return type, and customizers at all three levels.
 
+[[sample-application]]
+== Sample application
+
+`samples/spring-boot` (`abstraction4j-openfeature-sample-spring-boot`) is a small REST storefront that uses the starter the way an application would.
+It is the sample the root README's _Getting started_ points to, and the one place where every feature can be seen working together.
+
+* It lives in this repository and depends on the starter as a project dependency, so it always builds against the current code and is formatted, checked and tested by `./gradlew build`. Like the other samples, it is never published.
+* It runs with `./gradlew :abstraction4j-openfeature-sample-spring-boot:bootRun` and needs no flag service: its providers are `InMemoryProvider` beans with targeting rules written in Java.
+* It uses Spring MVC (`spring-boot-starter-webmvc`), Java 21 and the package `dev.abstraction4j.openfeature.samples.storefront`.
+
+=== Domain
+
+Customers browse a storefront and check out a cart.
+A `CustomerDirectory` bean holds a few seeded customers, so requests only need a customer ID:
+
+[cols="1,1,1,1,3",options="header"]
+|===
+|ID |Tier |Country |Beta |Shows
+
+|`alice` |`GOLD` |`US` |no |Tier- and country-targeted flags
+|`bob` |`STANDARD` |`DE` |no |Defaults, and the German banner from a default method body
+|`carol` |`PLATINUM` |`US` |yes |A flag targeted by a value a method-level customizer adds
+|===
+
+`Customer` is a record (`@TargetingKey String id`, `Tier tier`, `String country`), so it can be passed as a `@ContextObject`.
+
+=== Providers and flags
+
+`FlagDefinitions` declares three providers and their flags: the default provider and two named domains, so the sample shows how an application splits its flags across domains and how each interface and client is bound to one.
+
+[cols="2,2,3",options="header"]
+|===
+|Provider bean |Domain |Flags for
+
+|`storefrontProvider`, `@Primary`
+|default
+|Browsing: `StorefrontFlags`
+
+|`checkoutProvider`, `@ProviderDomain("checkout")`
+|`checkout`
+|Checking out: `CheckoutFlags`
+
+|`pricingProvider`, `@ProviderDomain("pricing")`
+|`pricing`
+|Discounts and promotions: `PricingFlags`
+|===
+
+All three are `InMemoryProvider`s, so the sample runs without a flag service; in a real application each domain could have a different provider, which is the point of domains.
+The library registers a `Client` bean for each: `openFeatureClient`, `checkoutOpenFeatureClient` and `pricingOpenFeatureClient`.
+
+The flags are declared on three interfaces, one per domain:
+
+[source,java]
+----
+// No @FlagDomain: the default domain. Kebab-case keys from @EnableFeatureFlags.
+public interface StorefrontFlags extends FeatureFlags {
+
+  @FeatureFlag
+  default String bannerText(@TargetingKey String customerId, Locale locale) {   // "banner-text"
+    return locale.getLanguage().equals("de") ? "Willkommen" : "Welcome";
+  }
+
+  HomeLayout homeLayout(@ContextObject Customer customer);                     // "home-layout", an enum
+
+  @CustomizeContext(BetaProgramCustomizer.class)                               // method level
+  boolean recommendationsEnabled(@TargetingKey String customerId);             // "recommendations-enabled"
+
+}
+
+@FlagDomain("checkout")
+@CustomizeContext(LoyaltyCustomizer.class)                                     // interface level
+public interface CheckoutFlags extends FeatureFlags {
+
+  boolean newCheckoutFlow(@ContextObject Customer customer,
+      @ContextAttribute("cartTotal") double cartTotal);                        // "new-checkout-flow"
+
+  @FeatureFlag(defaultValue = "25")
+  int maxItems(@ContextObject Customer customer);                              // "max-items"
+
+  @FeatureFlag("checkout.express-shipping")                                    // explicit key
+  FlagEvaluationDetails<Boolean> expressShipping(@ContextObject Customer customer);
+
+}
+
+@FlagDomain("pricing")
+@FlagNaming(value = FlagNamingStyle.SNAKE_CASE, prefix = "pricing_")           // interface-level naming
+public interface PricingFlags extends FeatureFlags {
+
+  double discountPercent(@ContextObject Customer customer,
+      @ContextAttribute("cartTotal") double cartTotal);                        // "pricing_discount_percent"
+
+  Value promotion(@TargetingKey String customerId);                           // "pricing_promotion", an object flag
+
+}
+----
+
+Targeting rules, so each seeded customer gets a different result:
+
+[cols="2,4",options="header"]
+|===
+|Flag |Rule
+
+|`banner-text` |Not defined in the provider, so every customer gets the default method's localized text.
+|`home-layout` |`GRID` for `GOLD` and above, `CLASSIC` otherwise.
+|`recommendations-enabled` |On when `beta` is `true`; `beta` is added by `BetaProgramCustomizer`, not by the method's parameters.
+|`new-checkout-flow` |On in `US` when `cartTotal` is at least 50.
+|`max-items` |50 for customers with at least 1000 `loyaltyPoints` (added by `LoyaltyCustomizer`), 10 otherwise; the `25` default only applies if the flag is removed.
+|`checkout.express-shipping` |On in the `east` region (added by `RegionCustomizer` from a request header); the response shows the variant and reason.
+|`pricing_discount_percent` |By tier: 0, 5, 10.
+|`pricing_promotion` |A structure with a promotion code and message for `PLATINUM` customers.
+|===
+
+=== Configuration and customizers
+
+[source,java]
+----
+@Configuration
+@EnableFeatureFlags(naming = @FlagNaming(FlagNamingStyle.KEBAB_CASE),
+    customizers = RegionCustomizer.class)
+class FeatureFlagConfiguration {
+
+  @Bean
+  ChannelCustomizer channelCustomizer() {   // application level, as a bean
+    return new ChannelCustomizer();
+  }
+
+}
+----
+
+[cols="1,2,3",options="header"]
+|===
+|Level |Customizer |Adds
+
+|Application (`@EnableFeatureFlags`) |`RegionCustomizer` |`region`, from the `X-Region` request header
+|Application (bean) |`ChannelCustomizer` |`channel`, `web` or `mobile`, from the `X-Channel` request header
+|Interface (`CheckoutFlags`) |`LoyaltyCustomizer` |`loyaltyPoints`, looked up from an injected `LoyaltyService` by the targeting key
+|Method (`recommendationsEnabled`) |`BetaProgramCustomizer` |`beta`, looked up from the `CustomerDirectory`
+|===
+
+`LoyaltyCustomizer` and `BetaProgramCustomizer` are not beans; the library creates them with their dependencies injected, which the sample's README points out.
+
+=== Endpoints
+
+[cols="2,3,3",options="header"]
+|===
+|Endpoint |Does |Shows
+
+|`GET /api/storefront?customerId=`
+|The banner, home layout and whether to show recommendations.
+|A default method as the default, an enum return type, a method-level customizer.
+
+|`POST /api/checkout`
+|Takes a customer ID and cart (items and total); rejects carts over `max-items` with `400`, and returns whether the new checkout flow applies, the discount, whether express shipping is offered and why.
+|One request evaluating flags from both named domains (`checkout` and `pricing`), `@ContextObject` with `@ContextAttribute`, an interface-level customizer, `FlagEvaluationDetails`, and a domain with its own naming.
+
+|`GET /api/promotions?customerId=`
+|The customer's promotion, if any.
+|An object flag returned as `Value`.
+
+|`GET /api/admin/flags`
+|Every flag in all three providers, grouped by domain, with its current default variant and the provider's metadata.
+|The default `Client`, `@FeatureClient("checkout") Client` and `@FeatureClient("pricing") Client` injected directly, for code that doesn't use flag interfaces.
+
+|`PUT /api/admin/flags/{domain}/{key}`
+|Switches a flag's default variant, or removes the flag, in that domain's in-memory provider (`default`, `checkout` or `pricing`).
+|Flags changing at runtime without a restart, and the declared default taking over when a flag is missing.
+|===
+
+Errors are RFC 9457 problem details, as in the router's samples.
+
+=== Tests and HTTP client
+
+* `StorefrontApplicationTests` (`@SpringBootTest` with `RestTestClient` or `MockMvcTester`) checks each endpoint for each seeded customer, so every row of the targeting table is covered, plus: the region and channel headers changing results, a flag switched or removed through the admin endpoint, each interface evaluating against its own domain's provider (a flag switched in `checkout` changes only `CheckoutFlags` results), and the derived keys (`banner-text`, `pricing_discount_percent`) being the ones evaluated.
+* Each test resets the in-memory providers' flags, since `OpenFeatureAPI` is shared across the test JVM.
+* `http/storefront-api.http`, for the IntelliJ IDEA HTTP Client, runs every endpoint for each customer with assertions, then switches a flag and shows the result change.
+* The sample's `README.adoc` walks through it: running it, the customers, the flags and which rule each customer hits, and, for each feature, the file that shows it.
+
 == Testing
 
 * Unit and Spring tests use the SDK's `InMemoryProvider`; no Docker in the library modules.
@@ -572,13 +750,15 @@ Generated registrations are placed next to the interface so non-public interface
 . *Core customizers*: `EvaluationContextCustomizer`, `@CustomizeContext` at all three levels, composed annotations, opt-outs, chain resolution and caching.
 . *Spring wiring*: `OpenFeatureAPI` bean, provider registration, client beans and `@FeatureClient`, lifecycle and cleanup, `@EnableOpenFeature`.
 . *Spring feature flags*: `@EnableFeatureFlags` scanning with its `naming` and `customizers` defaults, `FlagNamingStrategy` beans, `@NoFeatureFlagsBean`, Spring AOP proxies, customizers resolved from the bean factory, `ConversionService`.
-. *Spring Boot*: auto-configuration, properties, starter, Spring Boot sample.
+. *Spring Boot*: auto-configuration, properties, starter.
+. *Spring Boot sample*: the storefront application in <<sample-application>>, its tests and its HTTP client file. It is built and tested by `./gradlew build`, so it also serves as an end-to-end test of the starter.
 . *AOT, native image, module path*: hints, generated registrations, integration tests.
 . *Interop and docs*: coexistence test, Kotlin sample, README per module, root README with _Why_, _Choosing modules_, _Getting started with Spring Boot_, _Behavior_, _Limitations_, as in the router.
 
 [[open-questions]]
 == Open questions
 
+. *Sample location.* The storefront sample lives in this repository so it always builds against the current code. Once there is a release, should a copy that depends on the published starter also live in a repository of its own, so applications can start from it?
 . *Default naming style.* `KEBAB_CASE` matches how most OpenFeature flags are named; `METHOD_NAME` is the least surprising. Changing the default after the first release changes every derived key, so it has to be decided up front.
 . *Accessor prefixes.* Should naming strip leading `is`, `has` or `get` (`isNewFlow` becoming `new-flow`), as an opt-in `@FlagNaming(stripPrefixes = ...)`, or is an explicit key enough for those cases?
 . *Names.* `FeatureFlags`, `@FeatureFlag`, `@FlagDomain`, `@FlagNaming` and `@CustomizeContext` are settled in this brief. Still open: `@EnableOpenFeature` and `@EnableFeatureFlags` as two annotations, or one; `@NoFeatureFlagsBean`. Decide before the first release; renames after that need japicmp exceptions.
