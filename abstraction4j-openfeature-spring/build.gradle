@@ -1,0 +1,12 @@
+description = "Spring support for Abstraction4j OpenFeature: OpenFeatureAPI, provider and client beans, and feature flag interfaces registered as beans with @EnableFeatureFlags"
+
+dependencies {
+    api(project(":abstraction4j-openfeature-core"))
+
+    compileOnly(libs.spring.context)
+
+    testImplementation(libs.spring.context)
+    testImplementation(libs.spring.boot.test)
+    testImplementation(libs.spring.core.test)
+    testImplementation(libs.aspectj.weaver)
+}

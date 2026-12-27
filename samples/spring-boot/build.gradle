@@ -1,0 +1,16 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+}
+
+// The storefront sample; `bootRun` starts it on http://localhost:8080.
+dependencies {
+    implementation(project(":abstraction4j-openfeature-spring-boot-starter"))
+    implementation(libs.spring.boot.starter.webmvc)
+
+    testImplementation(libs.spring.boot.test)
+    testImplementation(libs.spring.boot.webmvc.test)
+}
+
+application {
+    mainClass = "dev.abstraction4j.openfeature.samples.storefront.StorefrontApplication"
+}

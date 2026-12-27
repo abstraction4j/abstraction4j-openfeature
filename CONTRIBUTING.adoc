@@ -137,11 +137,11 @@ Requirements:
 * compares the public and protected API with the release named by `apiBaselineVersion` in `gradle.properties`, and fails on incompatible changes (report in `<module>/build/reports/japicmp/`).
 A deliberate breaking change needs a new minor version before 1.0, or a new major version after it, and a note in link:RELEASE_NOTES.adoc[RELEASE_NOTES.adoc].
 
-To test against other Spring or OpenFeature SDK versions, override them on the command line, as the minimum-version CI jobs do:
+To test against other Spring or OpenFeature SDK versions, override them on the command line, as the minimum-versions CI job does:
 
 [source,shell]
 ----
-./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0
+./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0 -PopenFeatureSdkVersion=1.22.0
 ----
 
 === Project layout
@@ -151,10 +151,10 @@ To test against other Spring or OpenFeature SDK versions, override them on the c
 |Module |Contents
 
 |`abstraction4j-openfeature-core`
-|`FeatureFlags`, the flag and context annotations, `EvaluationContextCustomizer` and `FeatureFlagsFactory` (JDK proxies). Depends only on the OpenFeature SDK; must stay free of framework dependencies.
+|`FeatureFlags`, the flag, naming and context annotations, `EvaluationContextCustomizer` and `FeatureFlagsFactory` (Spring AOP proxies). Depends on the OpenFeature SDK, `spring-core` (merged annotations) and `spring-aop`; must not depend on the Spring container (`spring-beans`, `spring-context`).
 
 |`abstraction4j-openfeature-spring`
-|The `OpenFeatureAPI`, provider and client wiring, `@EnableOpenFeature`, `@EnableFeatureFlags` and the registration behind them, and Spring AOP proxies. Spring is a `compileOnly` dependency.
+|The `OpenFeatureAPI`, provider and client wiring, `@EnableOpenFeature`, `@EnableFeatureFlags` and the registration behind them, the Spring AOP proxies of feature flag beans, and AOT hints. Spring is a `compileOnly` dependency.
 
 |`abstraction4j-openfeature-spring-boot-autoconfigure`
 |Spring Boot auto-configuration and its properties, in `dev.abstraction4j.openfeature.springboot.autoconfigure`. Keep Spring-only logic in `abstraction4j-openfeature-spring`.
@@ -166,7 +166,7 @@ To test against other Spring or OpenFeature SDK versions, override them on the c
 |Runnable samples (`abstraction4j-openfeature-sample-*`), using the SDK's `InMemoryProvider`. Built, formatted and checked like the library, but never published. Keep them working when the API changes.
 
 |`integration-tests/*`
-|Module path, GraalVM native image and interoperability tests (`abstraction4j-openfeature-it-*`). The native image test needs GraalVM, so `build` only compiles it; CI runs it.
+|Module path (`module-path`), GraalVM native image (`native-image`) and coexistence with another library that supplies the `OpenFeatureAPI` (`provided-api`) tests, named `abstraction4j-openfeature-it-*`. The native image test needs GraalVM, so `build` only compiles it; CI runs it with `nativeRun`.
 |===
 
 Dependency versions live in link:gradle/libs.versions.toml[gradle/libs.versions.toml].
@@ -219,6 +219,7 @@ Rules that most often catch new contributors:
 ** Caught exceptions are named `ex`.
 * Every package has a `package-info.java` annotated with JSpecify's `@NullMarked`.
 Mark anything that can be `null` with `@Nullable`.
+* Check arguments with Spring's `Assert` (`Assert.notNull`, `Assert.hasText`, `Assert.notEmpty`), so a bad argument throws `IllegalArgumentException`, and check state with `Assert.state`, which throws `IllegalStateException`. Never use `Objects.requireNonNull`, which throws `NullPointerException`.
 * Public classes and methods need Javadoc with `@since` set to the version that introduces them.
 * Prefer small, focused classes and follow https://gist.github.com/wojteklu/73c6914cc446146b8b533c0988cf8d29[Clean Code] principles.
 
@@ -229,7 +230,7 @@ We use https://junit.org/[JUnit 5], https://assertj.github.io/doc/[AssertJ] and 
 * Test classes are package-private and named `*Tests` (for example, `FeatureFlagsFactoryTests`).
 * Stub with BDDMockito (`given(...)`, `willReturn(...)`, `willThrow(...)`); Checkstyle rejects `Mockito.when` and `doThrow`.
 * Evaluate flags against the OpenFeature SDK's `InMemoryProvider` rather than mocking `Client`, so tests exercise real evaluation, defaults and error handling.
-* `OpenFeatureAPI` is a JVM-wide singleton: every test that sets providers, hooks or contexts on it must reset them afterwards.
+* `OpenFeatureAPI.getInstance()` is a JVM-wide singleton. Use `OpenFeatureAPI.createIsolated()` in tests (in Spring tests, as an `OpenFeatureAPI` bean), and reset the global API if a test must use it.
 
 * Structure tests as _Arrange / Act / Assert_ and keep the _Act_ step as small as possible.
 * Separate the sections with a blank line rather than `// Given`, `// When`, `// Then` comments.
@@ -244,7 +245,7 @@ It's faster and makes the configuration under test explicit.
 @Test
 void missingFlag_returnsDefaultValue() {
 	CheckoutFlags flags = FeatureFlagsFactory.builder()
-		.client(clientWithFlags(Map.of()))
+		.api(isolatedApiWithFlags(Map.of()))
 		.build()
 		.create(CheckoutFlags.class);
 

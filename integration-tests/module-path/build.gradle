@@ -1,0 +1,19 @@
+dependencies {
+    implementation(project(":abstraction4j-openfeature-spring-boot-starter"))
+}
+
+// Runs the application from its named module on the module path; it exits non-zero if
+// any flag evaluates wrongly. Part of `check`.
+def modulePathTest = tasks.register("modulePathTest", JavaExec) {
+    description = "Runs feature flag interfaces from a named module on the module path."
+    group = "verification"
+    classpath = sourceSets.main.runtimeClasspath
+    mainModule = "dev.abstraction4j.openfeature.it.modulepath"
+    mainClass = "dev.abstraction4j.openfeature.it.modulepath.ModulePathApplication"
+    // Spring's logging dependency (commons-logging) is not required by any module.
+    jvmArgs = ["--add-modules", "ALL-MODULE-PATH"]
+}
+
+tasks.named("check") {
+    dependsOn(modulePathTest)
+}

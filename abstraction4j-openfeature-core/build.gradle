@@ -1,0 +1,9 @@
+description = "Core of Abstraction4j OpenFeature: FeatureFlags interfaces, their annotations and a factory for their Spring AOP proxies, without the Spring container"
+
+dependencies {
+    api(libs.openfeature.sdk)
+    // Spring AOP proxies, and MergedAnnotations for composed annotations with @AliasFor;
+    // not the Spring container.
+    api(libs.spring.aop)
+    api(libs.spring.core)
+}

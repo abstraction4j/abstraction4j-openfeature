@@ -1,0 +1,153 @@
+= Storefront sample
+:icons: font
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+endif::[]
+
+A small REST storefront whose behavior is driven by feature flags.
+It uses the starter the way an application would, and shows every feature of Abstraction4j OpenFeature working together: the default provider and two named domains, flag interfaces for each, derived and explicit keys, every kind of return type, and context customizers at the application, interface and method level.
+
+The providers are the SDK's `InMemoryProvider`, with targeting rules written in Java, so the sample needs no flag service.
+
+== Running it
+
+[source,shell]
+----
+./gradlew :abstraction4j-openfeature-sample-spring-boot:bootRun
+----
+
+Then send the requests in link:http/storefront-api.http[`http/storefront-api.http`] with the IntelliJ IDEA HTTP Client (it checks each response), or with curl:
+
+[source,shell]
+----
+curl 'http://localhost:8080/api/storefront?customerId=bob'
+curl -H 'Content-Type: application/json' -H 'X-Region: east' \
+  -d '{"customerId": "alice", "items": ["book", "pen"], "total": 60}' http://localhost:8080/api/checkout
+----
+
+== Customers
+
+[cols="1,1,1,1",options="header"]
+|===
+|ID |Tier |Country |Loyalty points
+
+|`alice` |`GOLD` |`US` |1500
+|`bob` |`STANDARD` |`DE` |200
+|`carol` |`PLATINUM` |`US` |5000
+|===
+
+== Domains, providers and flags
+
+[cols="1,2,2,3",options="header"]
+|===
+|Domain |Provider bean |Interface |Flags
+
+|default
+|`storefrontProvider`, `@Primary`
+|`StorefrontFlags`
+|`dark-mode` (on for alice and carol), `banner-text` (not in the provider: the default method supplies it), `home-layout` (`GRID` for `GOLD` and `PLATINUM`), `recommendations-enabled` (on for the `beta` cohort)
+
+|`checkout`
+|`checkoutProvider`, `@ProviderDomain("checkout")`
+|`CheckoutFlags`
+|`new-checkout-flow` (in the US from a total of 50), `max-items` (50 from 1000 loyalty points, else 10), `checkout.express-shipping` (in the `east` region)
+
+|`pricing`
+|`pricingProvider`, `@ProviderDomain("pricing")`
+|`PricingFlags`
+|`pricing_discount_percent` (0, 5 or 10 by tier), `pricing_promotion` (an object, for carol)
+|===
+
+So for each customer:
+
+[cols="2,1,1,1",options="header"]
+|===
+|Result |alice |bob |carol
+
+|Dark mode |on |off |on
+|Banner |Welcome |Willkommen |Welcome
+|Home layout |`GRID` |`CLASSIC` |`GRID`
+|Recommendations |with `X-Cohort: beta` |with `X-Cohort: beta` |with `X-Cohort: beta`
+|New checkout flow (total 60) |yes |no (not in the US) |yes
+|Most items in a cart |50 |10 |50
+|Discount |5% |0% |10%
+|Promotion |none |none |`PLATINUM20`
+|Express shipping |with `X-Region: east` |with `X-Region: east` |with `X-Region: east`
+|===
+
+== Where to look
+
+[cols="2,3",options="header"]
+|===
+|Feature |File
+
+|Providers for the default provider and two domains
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/FlagDefinitions.java[`FlagDefinitions`]
+
+|The simplest flag: `@FeatureFlag("dark-mode") boolean darkModeEnabled(@TargetingKey String customerId)`
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/StorefrontFlags.java[`StorefrontFlags`]
+
+|A flag interface for the default provider: a default method as the default, an enum return type, a method-level customizer
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/StorefrontFlags.java[`StorefrontFlags`]
+
+|A named domain with an interface-level customizer, `@ContextObject` with `@ContextAttribute`, an explicit key, `FlagEvaluationDetails`, a default from the `storefront.checkout.default-max-items` property with `defaultExpression`
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/CheckoutFlags.java[`CheckoutFlags`]
+
+|A named domain with its own naming (`snake_case` with a `pricing_` prefix), an object flag
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/PricingFlags.java[`PricingFlags`]
+
+|Application-level naming and customizers: `RegionCustomizer` declared on `@EnableFeatureFlags`, `ChannelCustomizer` as a bean
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/FeatureFlagConfiguration.java[`FeatureFlagConfiguration`]
+
+|A customizer that isn't a bean, created with its dependencies injected
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/LoyaltyCustomizer.java[`LoyaltyCustomizer`]
+
+|A method-level customizer that passes on a thread-bound value: the cohort, which a servlet filter puts into the MDC
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/flags/CohortCustomizer.java[`CohortCustomizer`], link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/web/CohortFilter.java[`CohortFilter`]
+
+|`Client` beans injected directly, with `@FeatureClient`
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/web/AdminController.java[`AdminController`]
+
+|One request evaluating flags of two domains
+|link:src/main/java/dev/abstraction4j/openfeature/samples/storefront/web/CheckoutController.java[`CheckoutController`]
+
+|Tests of every endpoint and customer
+|link:src/test/java/dev/abstraction4j/openfeature/samples/storefront/StorefrontApplicationTests.java[`StorefrontApplicationTests`]
+|===
+
+`LoyaltyCustomizer` and `CohortCustomizer` are not beans: `@CustomizeContext` names their classes, and the library creates them, with the `LoyaltyService` bean injected into `LoyaltyCustomizer`.
+`CohortCustomizer` only copies the cohort from the MDC into the context; the provider's targeting rule decides that the `beta` cohort gets recommendations.
+
+== Endpoints
+
+[cols="2,3",options="header"]
+|===
+|Endpoint |Does
+
+|`GET /api/storefront?customerId=`
+|The banner, home layout and whether to show recommendations.
+
+|`POST /api/checkout`
+|Checks out a cart (`{"customerId", "items", "total"}`): rejects carts over `max-items` with `400`, and returns whether the new checkout flow applies, the discount, and whether express shipping is offered, with the evaluation's reason.
+
+|`GET /api/promotions?customerId=`
+|The customer's promotion, if any.
+
+|`GET /api/admin/flags`
+|Every flag of every domain, with its client's domain and provider state.
+
+|`PUT /api/admin/flags/{domain}/{key}`
+|Serves one variant (`{"variant": "many"}`) to everyone. The domain is `default`, `checkout` or `pricing`.
+
+|`DELETE /api/admin/flags/{domain}/{key}`
+|Disables the flag, so its declared default applies.
+
+|`POST /api/admin/flags/reset`
+|Restores every flag.
+|===
+
+Errors are RFC 9457 problem details.
+
+NOTE: `InMemoryProvider` reports the reason of a targeted evaluation (`TARGETING_MATCH`), but always names the flag's default variant, so the `variant` in a checkout response isn't meaningful.
+Real providers report the variant they chose.

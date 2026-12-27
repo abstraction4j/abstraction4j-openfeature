@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+buildCache {
+    local { enabled = true }
+}
+
+rootProject.name = "abstraction4j-openfeature"
+include("abstraction4j-openfeature-core")
+include("abstraction4j-openfeature-spring")
+include("abstraction4j-openfeature-spring-boot-autoconfigure")
+include("abstraction4j-openfeature-spring-boot-starter")
+
+include("abstraction4j-openfeature-sample-spring-boot")
+project(":abstraction4j-openfeature-sample-spring-boot").projectDir = file("samples/spring-boot")
+include("abstraction4j-openfeature-sample-kotlin")
+project(":abstraction4j-openfeature-sample-kotlin").projectDir = file("samples/kotlin")
+
+include("abstraction4j-openfeature-it-module-path")
+project(":abstraction4j-openfeature-it-module-path").projectDir = file("integration-tests/module-path")
+include("abstraction4j-openfeature-it-native-image")
+project(":abstraction4j-openfeature-it-native-image").projectDir = file("integration-tests/native-image")
+include("abstraction4j-openfeature-it-provided-api")
+project(":abstraction4j-openfeature-it-provided-api").projectDir = file("integration-tests/provided-api")

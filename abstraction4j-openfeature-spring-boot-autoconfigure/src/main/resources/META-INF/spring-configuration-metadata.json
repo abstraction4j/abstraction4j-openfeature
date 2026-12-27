@@ -1,0 +1,60 @@
+{
+  "groups": [
+    {
+      "name": "abstraction4j.openfeature",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
+    },
+    {
+      "name": "abstraction4j.openfeature.feature-flags",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
+    }
+  ],
+  "properties": [
+    {
+      "name": "abstraction4j.openfeature.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether to put OpenFeature into the application context: the API, provider and client beans, and feature flag beans.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration",
+      "defaultValue": true
+    },
+    {
+      "name": "abstraction4j.openfeature.wait-for-providers",
+      "type": "java.lang.Boolean",
+      "description": "Whether to wait for each provider to initialize at startup (setProviderAndWait) rather than register it and carry on (setProvider).",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration",
+      "defaultValue": true
+    },
+    {
+      "name": "abstraction4j.openfeature.providers",
+      "type": "java.util.Map<java.lang.String,java.util.Map<java.lang.String,java.lang.String>>",
+      "description": "Settings for provider beans, by bean name. 'abstraction4j.openfeature.providers.<bean>.domain' is the domain the provider is registered for, as an alternative to @ProviderDomain.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
+    },
+    {
+      "name": "abstraction4j.openfeature.clients",
+      "type": "java.util.List<java.lang.String>",
+      "description": "Extra domains to register Client beans for, such as domains whose providers are registered with the API directly rather than as beans.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
+    },
+    {
+      "name": "abstraction4j.openfeature.feature-flags.scan",
+      "type": "java.lang.Boolean",
+      "description": "Whether to register a bean for every FeatureFlags interface in the auto-configuration packages, when the application declares no @EnableFeatureFlags.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration",
+      "defaultValue": true
+    },
+    {
+      "name": "abstraction4j.openfeature.feature-flags.naming",
+      "type": "dev.abstraction4j.openfeature.core.FlagNamingStyle",
+      "description": "How flag keys are derived from method names, when no @EnableFeatureFlags or FlagNamingStrategy bean sets it.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration",
+      "defaultValue": "kebab-case"
+    },
+    {
+      "name": "abstraction4j.openfeature.feature-flags.naming-prefix",
+      "type": "java.lang.String",
+      "description": "Prefix for flag keys derived from method names.",
+      "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
+    }
+  ]
+}

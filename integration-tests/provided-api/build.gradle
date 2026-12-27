@@ -1,0 +1,8 @@
+// Another library's auto-configuration supplies the OpenFeatureAPI bean and registers
+// its providers directly; this checks that the starter reuses that API and leaves those
+// providers alone. Part of `check`.
+dependencies {
+    implementation(project(":abstraction4j-openfeature-spring-boot-starter"))
+
+    testImplementation(libs.spring.boot.test)
+}

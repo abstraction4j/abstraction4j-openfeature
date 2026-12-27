@@ -1,0 +1,19 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.graalvm.native)
+}
+
+dependencies {
+    implementation(project(":abstraction4j-openfeature-spring-boot-starter"))
+}
+
+// Needs GraalVM (GRAALVM_HOME or JAVA_HOME); not part of `build`. Builds the native image
+// and runs it; the run fails if any flag evaluates wrongly:
+//   ./gradlew :abstraction4j-openfeature-it-native-image:nativeRun
+
+// Spring AOT generates the aot and aotTest sources; they don't follow the project's style.
+// Clearing their sources also stops `format` from triggering AOT processing.
+tasks.matching { it.name ==~ /(checkFormat|format|checkstyle)Aot(Test)?/ }.configureEach {
+    setSource([])
+    enabled = false
+}
