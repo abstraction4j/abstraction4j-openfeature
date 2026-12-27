@@ -1,0 +1,1 @@
+typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"dev.abstraction4j.openfeature.springboot.autoconfigure","l":"OpenFeatureAutoConfiguration"}];updateSearchResults();
