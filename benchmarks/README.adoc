@@ -1,0 +1,70 @@
+= Abstraction4j OpenFeature: Benchmarks
+:icons: font
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+endif::[]
+
+JMH benchmarks that measure what a feature flag interface costs per call, compared with calling the OpenFeature `Client` directly.
+This project isn't published.
+
+== What's compared
+
+Each pair evaluates the same flag, with the same context and default, against the SDK's `InMemoryProvider`.
+The provider is cheap, so the interface's overhead isn't hidden behind a slow one.
+`FlagEvaluationBenchmarksTests`, part of `./gradlew build`, checks that both sides of each pair return the targeted variant, so the comparison stays fair.
+
+[cols="1,2,2",options="header"]
+|===
+|Pair |`client*`: on `Client` |`flags*`: on `BenchmarkFlags`
+
+|`Boolean`
+|`getBooleanValue` with an `ImmutableContext` of the targeting key
+|`@FeatureFlag("dark-mode") boolean darkModeEnabled(@TargetingKey String customerId)`
+
+|`Details`
+|`getBooleanDetails`
+|The same flag, returning `FlagEvaluationDetails<Boolean>`
+
+|`ContextAttributes`
+|An `ImmutableContext` with two attributes, built by hand
+|Two `@ContextAttribute` parameters
+
+|`Customizer`
+|A `MutableContext` with the attribute added by hand
+|A method-level `@CustomizeContext` customizer that adds it
+
+|`Enum`
+|`getStringValue`, then `Enum.valueOf`, falling back to the default
+|An enum return type with `defaultString`
+|===
+
+== Running
+
+[source,shell]
+----
+./gradlew :abstraction4j-openfeature-benchmarks:jmh                                 # all benchmarks
+./gradlew :abstraction4j-openfeature-benchmarks:jmh -Pjmh.args="Boolean -f 3 -i 10"  # a regex, with JMH options
+----
+
+Results are printed, and saved as JSON to `benchmarks/build/reports/jmh/results.json`.
+The defaults are one fork, 3 one-second warmup iterations and 5 one-second measurement iterations; use more forks and iterations before quoting a number.
+
+== Results
+
+Average time per call, in nanoseconds, from a single fork on an Intel Core i7-9750H (2.6 GHz) laptop, OpenJDK 25.0.1, OpenFeature SDK 1.23.0, Spring Framework 7.0.10.
+Absolute numbers depend on the machine; the difference within each pair is the point.
+
+[cols="1,>1,>1,>1",options="header"]
+|===
+|Pair |`client*` (ns) |`flags*` (ns) |Overhead (ns)
+
+|`Boolean` |67 ± 20 |114 ± 6 |~47
+|`Details` |62 ± 1 |122 ± 2 |~59
+|`ContextAttributes` |176 ± 58 |241 ± 17 |~65
+|`Customizer` |76 ± 4 |136 ± 9 |~60
+|`Enum` |68 ± 2 |128 ± 6 |~60
+|===
+
+A feature flag interface costs about 50–65 ns more per call than the equivalent `Client` call: the Spring AOP proxy, building the context from the parameters, the customizer chain, the default value and converting the result.
+That's small next to a remote provider, and next to most local ones, which take microseconds rather than nanoseconds.

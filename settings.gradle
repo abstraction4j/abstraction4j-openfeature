@@ -26,3 +26,6 @@ include("abstraction4j-openfeature-it-native-image")
 project(":abstraction4j-openfeature-it-native-image").projectDir = file("integration-tests/native-image")
 include("abstraction4j-openfeature-it-provided-api")
 project(":abstraction4j-openfeature-it-provided-api").projectDir = file("integration-tests/provided-api")
+
+include("abstraction4j-openfeature-benchmarks")
+project(":abstraction4j-openfeature-benchmarks").projectDir = file("benchmarks")

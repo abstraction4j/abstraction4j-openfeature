@@ -21,6 +21,10 @@ spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 checkstyle = { module = "com.puppycrawl.tools:checkstyle", version = "14.4.0" }
 spring-javaformat-checkstyle = { module = "io.spring.javaformat:spring-javaformat-checkstyle", version = "0.0.48" }
 
+# JMH benchmarks
+jmh-core = { module = "org.openjdk.jmh:jmh-core", version = "1.37" }
+jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version = "1.37" }
+
 # Kotlin
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
 

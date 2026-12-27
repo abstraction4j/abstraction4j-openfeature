@@ -46,7 +46,8 @@ def apiBaselineVersion = providers.gradleProperty("apiBaselineVersion").orNull
 
 def sampleProjects = subprojects.findAll { it.name.contains("-sample-") }
 def integrationTestProjects = subprojects.findAll { it.name.contains("-it-") }
-def libraryProjects = subprojects - sampleProjects - integrationTestProjects
+def benchmarkProjects = subprojects.findAll { it.name.endsWith("-benchmarks") }
+def libraryProjects = subprojects - sampleProjects - integrationTestProjects - benchmarkProjects
 
 subprojects {
     apply plugin: "java"
@@ -208,7 +209,7 @@ configure(sampleProjects) {
     apply plugin: "application"
 }
 
-configure(sampleProjects + integrationTestProjects) {
+configure(sampleProjects + integrationTestProjects + benchmarkProjects) {
     dependencies {
         implementation(catalog.jspecify)
     }

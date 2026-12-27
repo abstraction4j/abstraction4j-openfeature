@@ -416,6 +416,7 @@ Every feature flag implementation follows the same contract, whether it's a bean
 
 Evaluation::
 Each call on a flag method (an abstract method, or a default method annotated `@FeatureFlag`) evaluates the flag once, under its key, through the client for the interface's domain, with the built context and the default value.
+That costs about 50–65 ns more than the equivalent `Client` call; see link:{source-root}benchmarks[the benchmarks].
 
 Errors::
 Evaluation never throws, as in OpenFeature: provider errors, type mismatches, unknown enum constants and object flags of the wrong shape return the default value, and `FlagEvaluationDetails` carries the error code and message.

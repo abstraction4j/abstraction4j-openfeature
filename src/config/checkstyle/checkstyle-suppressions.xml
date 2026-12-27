@@ -5,6 +5,8 @@
 <suppressions>
 	<!-- Test sources don't need Javadoc. -->
 	<suppress files="[\\/]src[\\/]test[\\/]java[\\/]" checks="Javadoc*" />
+	<!-- Benchmarks are named for what they measure, and aren't published. -->
+	<suppress files="[\\/]benchmarks[\\/]src[\\/]" checks="Javadoc*" />
 	<!-- Deliberately overloads equals(String) to test that the router passes it through. -->
 	<suppress files="[\\/]JdkAbstractionRoutersTests\.java$" checks="CovariantEquals" />
 </suppressions>
