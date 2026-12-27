@@ -1,9 +1,12 @@
 = Release Notes
 
-All notable changes are listed here, newest first.
-This project follows https://semver.org/[Semantic Versioning]; before 1.0, minor versions may change the public API.
+== Unreleased (0.1.0)
 
-== Unreleased
+The first release, implementing link:src/docs/spring-brief.adoc[the Spring support brief] (https://github.com/abstraction4j/abstraction4j-openfeature/issues/4[#4]).
 
-Nothing has been released yet.
-The planned first version is described in link:src/docs/spring-brief.adoc[the Spring support brief].
+* `abstraction4j-openfeature-core`: feature flag interfaces (`FeatureFlags`, `@FeatureFlag`, `@FlagDomain`), flag names derived from method names (`@FlagNaming`, `FlagNamingStyle`, `FlagNamingStrategy`), the evaluation context from parameters (`@TargetingKey`, `@ContextAttribute`, `@ContextObject`), context customizers (`@CustomizeContext`, `EvaluationContextCustomizer`), typed defaults with zero values and `defaultExpression` (property placeholders and SpEL), composed annotations with `@AliasFor`, and `FeatureFlagsFactory`, which implements an interface as a Spring AOP proxy.
+* `abstraction4j-openfeature-spring`: `@EnableOpenFeature` (the `OpenFeatureAPI`, `FeatureProvider` registration by domain, `Client` beans with `@FeatureClient`, `Hook` and `TransactionContextPropagator` beans) and `@EnableFeatureFlags` (feature flag interfaces as beans that advice can be added to, found by scanning for `FeatureFlags` or a marker interface of your own, or listed without scanning), `EvaluationContextCustomizer` beans as application-level customizers (unless annotated `@DisableGlobalCustomizer`), with Spring AOT and native image support.
+* `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`: the same in Spring Boot, with no configuration, and `abstraction4j.openfeature.*` properties.
+* Spring Boot samples: a storefront with two named domains, in Java, and a smaller application in Kotlin.
+
+Requires Java 21, OpenFeature Java SDK 1.22, Spring Framework 7.0.1 and Spring Boot 4.0 or later.

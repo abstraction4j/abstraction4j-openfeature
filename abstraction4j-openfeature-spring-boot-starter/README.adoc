@@ -1,0 +1,69 @@
+= Abstraction4j OpenFeature: Spring Boot Starter
+:icons: font
+:source-root: ../
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+:important-caption: :heavy_exclamation_mark:
+:caution-caption: :fire:
+:warning-caption: :warning:
+endif::[]
+
+The one dependency a Spring Boot application needs.
+It contains no code; it brings in:
+
+* `abstraction4j-openfeature-spring-boot-autoconfigure`, which turns everything on,
+* `abstraction4j-openfeature-spring` and `abstraction4j-openfeature-core`, which it builds on, and the OpenFeature Java SDK,
+* `spring-boot-starter`, like every Spring Boot starter.
+
+== Installation
+
+.Maven
+[source,xml]
+----
+<dependency>
+  <groupId>dev.abstraction4j.openfeature</groupId>
+  <artifactId>abstraction4j-openfeature-spring-boot-starter</artifactId>
+  <version>0.1.0</version>
+</dependency>
+----
+
+.Gradle (Groovy)
+[source,groovy]
+----
+implementation 'dev.abstraction4j.openfeature:abstraction4j-openfeature-spring-boot-starter:0.1.0'
+----
+
+.Gradle (Kotlin)
+[source,kotlin]
+----
+implementation("dev.abstraction4j.openfeature:abstraction4j-openfeature-spring-boot-starter:0.1.0")
+----
+
+The starter is built against a recent Spring Boot 4 release and works with Spring Boot 4.0 or later.
+With Spring Boot's dependency management, your application's Spring Boot version is used.
+Add your flag service's OpenFeature provider as well.
+
+== Usage
+
+Declare your providers as beans, and feature flag interfaces in your application's packages:
+
+[source,java]
+----
+@Configuration
+class FlagConfiguration {
+
+  @Bean
+  FeatureProvider provider() { ... }
+
+}
+
+public interface CheckoutFlags extends FeatureFlags {
+
+  boolean newCheckoutFlow(@TargetingKey String customerId);
+
+}
+----
+
+Then inject `CheckoutFlags`, or a `Client`.
+See xref:../README.adoc#getting-started[Getting started with Spring Boot] and the link:{source-root}samples/spring-boot[storefront sample].

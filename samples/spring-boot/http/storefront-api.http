@@ -1,0 +1,142 @@
+### Storefront for alice: gold, so the grid layout
+GET http://localhost:8080/api/storefront?customerId=alice
+
+> {%
+    client.test("alice gets the grid", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.darkMode === true);
+        client.assert(response.body.layout === "GRID");
+        client.assert(response.body.banner === "Welcome");
+        client.assert(response.body.recommendations === false);
+    });
+%}
+
+### Storefront for bob: German banner from the default method, classic layout
+GET http://localhost:8080/api/storefront?customerId=bob
+
+> {%
+    client.test("bob gets the German banner", () => {
+        client.assert(response.body.banner === "Willkommen");
+        client.assert(response.body.layout === "CLASSIC");
+    });
+%}
+
+### Storefront for carol in the beta cohort: CohortFilter puts the header into the MDC, CohortCustomizer adds it to the context
+GET http://localhost:8080/api/storefront?customerId=carol
+X-Cohort: beta
+
+> {%
+    client.test("the beta cohort gets recommendations", () => {
+        client.assert(response.body.recommendations === true);
+    });
+%}
+
+### Unknown customer: a problem detail
+GET http://localhost:8080/api/storefront?customerId=dave
+
+> {%
+    client.test("dave is not found", () => {
+        client.assert(response.status === 404);
+        client.assert(response.contentType.mimeType === "application/problem+json");
+    });
+%}
+
+### Checkout for alice in the east region: new flow, gold discount, express shipping
+POST http://localhost:8080/api/checkout
+Content-Type: application/json
+X-Region: east
+
+{ "customerId": "alice", "items": ["book", "pen"], "total": 60 }
+
+> {%
+    client.test("alice checks out", () => {
+        client.assert(response.body.newCheckoutFlow === true);
+        client.assert(response.body.discountPercent === 5.0);
+        client.assert(response.body.maxItems === 50);
+        client.assert(response.body.expressShipping.offered === true);
+        client.assert(response.body.expressShipping.reason === "TARGETING_MATCH");
+    });
+%}
+
+### Checkout for bob: not in the US, no discount, at most 10 items
+POST http://localhost:8080/api/checkout
+Content-Type: application/json
+
+{ "customerId": "bob", "items": ["book"], "total": 80 }
+
+> {%
+    client.test("bob checks out", () => {
+        client.assert(response.body.newCheckoutFlow === false);
+        client.assert(response.body.discountPercent === 0.0);
+        client.assert(response.body.maxItems === 10);
+        client.assert(response.body.expressShipping.offered === false);
+    });
+%}
+
+### Checkout for bob with 11 items: rejected
+POST http://localhost:8080/api/checkout
+Content-Type: application/json
+
+{ "customerId": "bob", "items": ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"], "total": 20 }
+
+> {%
+    client.test("too many items", () => {
+        client.assert(response.status === 400);
+    });
+%}
+
+### Promotion for carol
+GET http://localhost:8080/api/promotions?customerId=carol
+
+> {%
+    client.test("carol has a promotion", () => {
+        client.assert(response.body.promotion.code === "PLATINUM20");
+    });
+%}
+
+### Every flag of every domain
+GET http://localhost:8080/api/admin/flags
+
+> {%
+    client.test("three domains", () => {
+        client.assert(response.body["default"] !== undefined);
+        client.assert(response.body.checkout.clientDomain === "checkout");
+        client.assert(response.body.pricing.clientDomain === "pricing");
+    });
+%}
+
+### Serve "many" items to everyone in the checkout domain
+PUT http://localhost:8080/api/admin/flags/checkout/max-items
+Content-Type: application/json
+
+{ "variant": "many" }
+
+### Bob may now have 50 items; only the checkout domain changed
+POST http://localhost:8080/api/checkout
+Content-Type: application/json
+
+{ "customerId": "bob", "items": ["book"], "total": 80 }
+
+> {%
+    client.test("bob may have 50 items", () => {
+        client.assert(response.body.maxItems === 50);
+    });
+%}
+
+### Disable max-items: the declared default, 25, applies
+DELETE http://localhost:8080/api/admin/flags/checkout/max-items
+
+### Alice now gets the default
+POST http://localhost:8080/api/checkout
+Content-Type: application/json
+
+{ "customerId": "alice", "items": ["book"], "total": 20 }
+
+> {%
+    client.test("the declared default applies", () => {
+        client.assert(response.body.maxItems === 25);
+    });
+%}
+
+### Restore every flag
+POST http://localhost:8080/api/admin/flags/reset

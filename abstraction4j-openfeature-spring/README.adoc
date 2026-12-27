@@ -1,0 +1,139 @@
+= Abstraction4j OpenFeature: Spring
+:icons: font
+:source-root: ../
+ifdef::env-github[]
+:tip-caption: :bulb:
+:note-caption: :information_source:
+:important-caption: :heavy_exclamation_mark:
+:caution-caption: :fire:
+:warning-caption: :warning:
+endif::[]
+
+OpenFeature in a Spring application without Spring Boot: `@EnableOpenFeature` puts the API, providers and clients into the application context, and `@EnableFeatureFlags` registers feature flag interfaces as beans.
+Spring Boot applications use the xref:../abstraction4j-openfeature-spring-boot-starter/README.adoc[starter], which turns both on.
+
+Spring Framework is a `compileOnly` dependency, so your application's Spring version (7.0.1 or later) is used.
+
+== Installation
+
+.Maven
+[source,xml]
+----
+<dependency>
+  <groupId>dev.abstraction4j.openfeature</groupId>
+  <artifactId>abstraction4j-openfeature-spring</artifactId>
+  <version>0.1.0</version>
+</dependency>
+----
+
+.Gradle (Groovy)
+[source,groovy]
+----
+implementation 'dev.abstraction4j.openfeature:abstraction4j-openfeature-spring:0.1.0'
+----
+
+.Gradle (Kotlin)
+[source,kotlin]
+----
+implementation("dev.abstraction4j.openfeature:abstraction4j-openfeature-spring:0.1.0")
+----
+
+== `@EnableOpenFeature`
+
+[source,java]
+----
+@Configuration
+@EnableOpenFeature
+class OpenFeatureConfiguration {
+
+  @Bean
+  @Primary
+  FeatureProvider defaultProvider() { ... }
+
+  @Bean
+  @ProviderDomain("billing")
+  FeatureProvider billingProvider() { ... }
+
+}
+----
+
+It registers:
+
+[cols="2,4",options="header"]
+|===
+|Bean |What
+
+|`openFeatureAPI`
+|`OpenFeatureAPI.getInstance()`, only if there is no `OpenFeatureAPI` bean. It is never shut down.
+
+|`openFeatureClient`
+|The `Client` for the default provider, `@Primary`.
+
+|`<domain>OpenFeatureClient`
+|A `Client` for every known domain, qualified so that `@FeatureClient("domain") Client` injects it.
+
+|`openFeatureClients`
+|`OpenFeatureClients`, whose `get(domain)` returns the client of any domain, known or not.
+|===
+
+Once every singleton exists, and before the context finishes refreshing, it registers each `FeatureProvider` bean with the API (for its `@ProviderDomain`, or as the default), adds `Hook` beans to the API in `@Order` order (or to one domain's client, with `@FeatureClient` on the hook), and sets a `TransactionContextPropagator` bean.
+When the context closes, it takes them off again.
+The rules for providers and domains are in xref:../README.adoc#providers[Providers and domains], and the lifecycle in xref:../README.adoc#behavior[Behavior].
+
+`@DisableProviderRegistration` on a provider's class or `@Bean` method leaves that provider alone.
+
+[[enable-feature-flags]]
+== `@EnableFeatureFlags`
+
+[source,java]
+----
+@Configuration
+@EnableFeatureFlags(basePackages = "com.example.flags",
+    naming = @FlagNaming(value = FlagNamingStyle.SNAKE_CASE, prefix = "shop."),
+    customizers = RequestIdCustomizer.class)
+class FeatureFlagConfiguration {
+}
+----
+
+It implies `@EnableOpenFeature`, scans the packages (the annotated class's package by default) for interfaces that extend `FeatureFlags`, and registers a bean for each, named after the interface (`checkoutFlags`).
+Interfaces annotated `@NoFeatureFlagsBean` are skipped.
+
+To choose which interfaces become beans:
+
+* `markerInterface` scans for interfaces that extend a marker interface of your own instead of `FeatureFlags`, so your flag interfaces don't depend on this library's types. The marker itself is never registered.
++
+[source,java]
+----
+public interface ShopFlags { }                                    // your marker
+
+public interface CheckoutFlags extends ShopFlags { ... }
+
+@EnableFeatureFlags(basePackages = "com.example.flags", markerInterface = ShopFlags.class)
+----
+* `interfaces` lists the interfaces to register and skips scanning, which saves startup time in applications with large packages. They don't need to extend any marker. It can't be combined with packages or `markerInterface`, which only apply to scanning.
++
+[source,java]
+----
+@EnableFeatureFlags(interfaces = { CheckoutFlags.class, PricingFlags.class })
+----
+
+With Spring AOT, scanning already happens at build time, so `interfaces` only shortens startup on the JVM.
+
+Each bean:
+
+* evaluates flags with the `Client` bean of its interface's domain, so `@FeatureClient` hooks apply to it;
+* runs the declaration's `customizers` first, then every `EvaluationContextCustomizer` bean in `@Order` order, as application-level customizers, except beans annotated `@DisableGlobalCustomizer` on their class or `@Bean` method, which run only where `@CustomizeContext` names them;
+* derives keys with the declaration's `naming`, else the `FlagNamingStrategy` bean if there is exactly one, else `KEBAB_CASE`;
+* resolves `@CustomizeContext` and `@FlagNaming(strategy)` classes from the bean factory: the bean of that type, or an instance the bean factory creates, with its dependencies injected, if there is none;
+* is created, and its interface validated, at startup;
+* is a Spring AOP proxy, so advice can be added to it, in code through `Advised` or by auto-proxying (`@Aspect`, `@Cacheable`).
+
+Each `@EnableFeatureFlags` declaration's `naming` and `customizers` apply only to the interfaces it registers.
+
+== Module path
+
+The module is `dev.abstraction4j.openfeature.spring`; see xref:../README.adoc#java-modules[Java modules].
+
+== GraalVM native images
+
+Spring AOT generates the bean definitions at build time and registers the runtime hints each feature flag bean needs; see xref:../README.adoc#native-images[GraalVM native images].

@@ -1,0 +1,13 @@
+description = "Spring Boot auto-configuration for Abstraction4j OpenFeature"
+
+dependencies {
+    api(project(":abstraction4j-openfeature-core"))
+    api(project(":abstraction4j-openfeature-spring"))
+
+    compileOnly(libs.spring.context)
+    compileOnly(libs.spring.boot.autoconfigure)
+
+    testImplementation(libs.spring.context)
+    testImplementation(libs.spring.boot.autoconfigure)
+    testImplementation(libs.spring.boot.test)
+}
