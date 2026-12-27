@@ -1,7 +1,7 @@
 [versions]
 openfeature-sdk = "1.23.0"
-spring = "7.0.10"
-spring-boot = "4.1.2"
+spring = "7.1.0"
+spring-boot = "4.2.0"
 kotlin = "2.5.0"
 
 [plugins]
