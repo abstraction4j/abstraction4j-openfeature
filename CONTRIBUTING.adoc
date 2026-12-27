@@ -129,7 +129,10 @@ Requirements:
 ./gradlew build                                         # check formatting, compile, test and package all modules
 ./gradlew :abstraction4j-openfeature-spring:test        # test a single module
 ./gradlew publishToMavenLocal                           # install snapshots into ~/.m2
+./gradlew :abstraction4j-openfeature-benchmarks:jmh     # run the JMH benchmarks
 ----
+
+Run the benchmarks before and after a change to the invocation path (`FeatureFlagsMethodInterceptor`, `FeatureFlagsInvocationHandler`, `FlagMethodInvoker`, `ContextBuilder`, `ResultType`), and mention the difference in the pull request.
 
 `build` also:
 
@@ -164,6 +167,9 @@ To test against other Spring or OpenFeature SDK versions, override them on the c
 
 |`samples/*`
 |Runnable samples (`abstraction4j-openfeature-sample-*`), using the SDK's `InMemoryProvider`. Built, formatted and checked like the library, but never published. Keep them working when the API changes.
+
+|`benchmarks`
+|JMH benchmarks (`abstraction4j-openfeature-benchmarks`) comparing feature flag interfaces with direct `Client` calls; see link:benchmarks/README.adoc[benchmarks/README.adoc]. `build` compiles them and checks that each pair does the same work; `jmh` runs them. Never published.
 
 |`integration-tests/*`
 |Module path (`module-path`), GraalVM native image (`native-image`) and coexistence with another library that supplies the `OpenFeatureAPI` (`provided-api`) tests, named `abstraction4j-openfeature-it-*`. The native image test needs GraalVM, so `build` only compiles it; CI runs it with `nativeRun`.
@@ -239,6 +245,7 @@ Extract a private helper method if the setup gets long.
 * Test Spring wiring with `ApplicationContextRunner` instead of a full `@SpringBootTest`.
 It's faster and makes the configuration under test explicit.
 * New code should come with tests that cover its branches. Check the JaCoCo report after `./gradlew build`.
+* Code on the call path, or that caches state shared between calls, needs a concurrency test too: see `FeatureFlagsConcurrencyTests` in the core and Spring modules, which run calls on a thread pool with `Concurrently.run` and check that each call saw only its own arguments and thread-bound values.
 
 [source,java,title='Example test structure and conventions']
 ----

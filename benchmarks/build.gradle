@@ -1,0 +1,23 @@
+// JMH benchmarks comparing feature flag interfaces with direct Client calls; never
+// published. `build` compiles them and checks each pair does the same work;
+// `./gradlew jmh` runs them, and `-Pjmh.args="..."` passes JMH options, for example
+// `-Pjmh.args="flagsBoolean -f 2"`.
+dependencies {
+    implementation(project(":abstraction4j-openfeature-core"))
+    implementation(libs.jmh.core)
+
+    annotationProcessor(libs.jmh.generator.annprocess)
+}
+
+tasks.register("jmh", JavaExec) {
+    description = "Runs the JMH benchmarks."
+    group = "verification"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = "org.openjdk.jmh.Main"
+    def jmhArgs = providers.gradleProperty("jmh.args").orNull
+    args(jmhArgs ? jmhArgs.split("\\s+").toList() : [])
+    args("-rf", "json", "-rff", layout.buildDirectory.file("reports/jmh/results.json").get().asFile.path)
+    doFirst {
+        layout.buildDirectory.dir("reports/jmh").get().asFile.mkdirs()
+    }
+}
