@@ -114,7 +114,7 @@ Use one of these types:
 |Anything else that doesn't change the library, such as repository settings.
 |===
 
-Dependabot names its own branches and pull requests; leave them as they are.
+Renovate names its own branches and pull requests; leave them as they are.
 
 == Building
 
