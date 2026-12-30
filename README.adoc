@@ -219,7 +219,7 @@ The link:{source-root}samples/spring-boot[storefront sample] shows every feature
 
 == Requirements
 
-We recommend the current releases of Spring Framework, Spring Boot and the OpenFeature Java SDK: each build is tested against them, as well as against the minimum versions below.
+We recommend the current releases of Spring Framework, Spring Boot and the OpenFeature Java SDK: each build is tested against them, currently Spring Framework 7.1.0, Spring Boot 4.2.0 and OpenFeature Java SDK 1.23.0, as well as against the minimum versions below.
 
 The minimum versions are:
 
