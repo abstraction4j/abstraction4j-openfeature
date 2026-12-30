@@ -44,6 +44,13 @@
         "github-actions"
       ],
       "groupName": "actions"
+    },
+    {
+      "description": "The workflows' Java versions are the supported Java versions, not dependencies to update",
+      "matchDepNames": [
+        "java-jdk"
+      ],
+      "enabled": false
     }
   ]
 }
