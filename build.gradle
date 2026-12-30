@@ -36,7 +36,7 @@ nexusPublishing {
 def catalog = libs
 
 // Lets CI check compatibility with other Spring and OpenFeature SDK versions, for example:
-//   ./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0 -PopenFeatureSdkVersion=1.22.0
+//   ./gradlew build -x :abstraction4j-openfeature-sample-spring-boot:build -PspringFrameworkVersion=6.2.7 -PspringBootVersion=3.5.0 -PopenFeatureSdkVersion=1.22.0
 def springFrameworkVersion = providers.gradleProperty("springFrameworkVersion").orNull
 def springBootVersion = providers.gradleProperty("springBootVersion").orNull
 def openFeatureSdkVersion = providers.gradleProperty("openFeatureSdkVersion").orNull

@@ -144,8 +144,11 @@ To test against other Spring or OpenFeature SDK versions, override them on the c
 
 [source,shell]
 ----
-./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0 -PopenFeatureSdkVersion=1.22.0
+./gradlew build -x :abstraction4j-openfeature-sample-spring-boot:build \
+    -PspringFrameworkVersion=6.2.7 -PspringBootVersion=3.5.0 -PopenFeatureSdkVersion=1.22.0
 ----
+
+The Spring Boot sample uses `spring-boot-starter-webmvc`, which is new in Spring Boot 4, so leave it out when testing Spring Boot 3.5.
 
 === Project layout
 
@@ -176,7 +179,7 @@ To test against other Spring or OpenFeature SDK versions, override them on the c
 |===
 
 Dependency versions live in link:gradle/libs.versions.toml[gradle/libs.versions.toml].
-The Spring modules target Spring Framework 7 and Spring Boot 4.
+The Spring modules are built against Spring Framework 7 and Spring Boot 4, and also support Spring Framework 6.2 and Spring Boot 3.5; keep them compiling and passing against both.
 Framework dependencies should be `compileOnly` so the library doesn't dictate versions to applications; the starter is the only module that depends on Spring Boot directly.
 
 The design of the Spring support is described in link:src/docs/spring-brief.adoc[src/docs/spring-brief.adoc].

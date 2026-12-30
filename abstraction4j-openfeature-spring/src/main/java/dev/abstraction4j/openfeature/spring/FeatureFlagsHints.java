@@ -30,6 +30,7 @@ import org.springframework.beans.factory.config.ConstructorArgumentValues;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
+import org.springframework.util.ObjectUtils;
 
 import dev.abstraction4j.openfeature.core.ContextObject;
 import dev.abstraction4j.openfeature.core.CustomizeContext;
@@ -44,6 +45,15 @@ import dev.abstraction4j.openfeature.core.FlagNamingStrategy;
 final class FeatureFlagsHints {
 
 	private static final BindingReflectionHintsRegistrar bindingHints = new BindingReflectionHintsRegistrar();
+
+	/**
+	 * Reflective access to declared fields: {@code ACCESS_DECLARED_FIELDS} from Spring
+	 * Framework 7, {@code DECLARED_FIELDS} before it. Looked up by name, because each is
+	 * missing from, or deprecated for removal in, the other.
+	 */
+	static final MemberCategory ACCESS_DECLARED_FIELDS = MemberCategory
+		.valueOf(ObjectUtils.containsConstant(MemberCategory.values(), "ACCESS_DECLARED_FIELDS")
+				? "ACCESS_DECLARED_FIELDS" : "DECLARED_FIELDS");
 
 	private FeatureFlagsHints() {
 	}
@@ -130,7 +140,7 @@ final class FeatureFlagsHints {
 	private static void registerCreatable(RuntimeHints hints, TypeReference type) {
 		hints.reflection()
 			.registerType(type, MemberCategory.INVOKE_DECLARED_CONSTRUCTORS, MemberCategory.INVOKE_DECLARED_METHODS,
-					MemberCategory.ACCESS_DECLARED_FIELDS);
+					ACCESS_DECLARED_FIELDS);
 	}
 
 }

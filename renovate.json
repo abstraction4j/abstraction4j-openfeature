@@ -10,18 +10,58 @@
     "dependencies"
   ],
   "minimumReleaseAge": "14 days",
+  "customManagers": [
+    {
+      "description": "The Spring Framework version the README says each build is tested against",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^README\\.adoc$/"
+      ],
+      "matchStrings": [
+        "currently Spring Framework (?<currentValue>\\d+\\.\\d+\\.\\d+),"
+      ],
+      "depNameTemplate": "org.springframework:spring-core",
+      "datasourceTemplate": "maven"
+    },
+    {
+      "description": "The Spring Boot version the README says each build is tested against",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^README\\.adoc$/"
+      ],
+      "matchStrings": [
+        "currently Spring Framework \\d+\\.\\d+\\.\\d+, Spring Boot (?<currentValue>\\d+\\.\\d+\\.\\d+) "
+      ],
+      "depNameTemplate": "org.springframework.boot:spring-boot",
+      "datasourceTemplate": "maven"
+    },
+    {
+      "description": "The OpenFeature Java SDK version the README says each build is tested against",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^README\\.adoc$/"
+      ],
+      "matchStrings": [
+        "Spring Boot \\d+\\.\\d+\\.\\d+ and OpenFeature Java SDK (?<currentValue>\\d+\\.\\d+\\.\\d+),"
+      ],
+      "depNameTemplate": "dev.openfeature:sdk",
+      "datasourceTemplate": "maven"
+    }
+  ],
   "packageRules": [
     {
-      "description": "Everything in the Gradle build that no later rule claims",
+      "description": "Everything in the Gradle build that no later rule claims, and the SDK version in the README",
       "matchManagers": [
         "gradle",
-        "gradle-wrapper"
+        "gradle-wrapper",
+        "custom.regex"
       ],
       "groupName": "build tooling"
     },
     {
       "matchManagers": [
-        "gradle"
+        "gradle",
+        "custom.regex"
       ],
       "matchPackageNames": [
         "/^org\\.springframework/"

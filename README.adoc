@@ -219,10 +219,14 @@ The link:{source-root}samples/spring-boot[storefront sample] shows every feature
 
 == Requirements
 
+We recommend the current releases of Spring Framework, Spring Boot and the OpenFeature Java SDK: each build is tested against them, currently Spring Framework 7.1.0, Spring Boot 4.2.0 and OpenFeature Java SDK 1.23.0, as well as against the minimum versions below.
+
+The minimum versions are:
+
 * Java 21+
 * OpenFeature Java SDK 1.22+
-* Spring Framework 7.0.1+ for `abstraction4j-openfeature-spring`
-* Spring Boot 4.0+ for `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`
+* Spring Framework 6.2.7+ (including 7) for `abstraction4j-openfeature-spring`
+* Spring Boot 3.5+ (including 4) for `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`
 
 == Samples
 

@@ -144,7 +144,7 @@ Samples (`samples/spring-boot` and `samples/kotlin`, both Spring Boot applicatio
 `samples/spring-boot` is a complete application that shows every feature; see <<sample-application>>.
 Integration tests mirror the router's: `integration-tests/module-path`, `integration-tests/native-image`, and one where another auto-configuration supplies the `OpenFeatureAPI` bean and registers providers directly.
 
-Requirements, as for the router: Java 21+, Spring Framework 7.0.1+, Spring Boot 4.0+.
+Requirements: Java 21+, Spring Framework 6.2.7+, Spring Boot 3.5+ (lowered from Spring Framework 7.0.1 and Spring Boot 4.0 in https://github.com/abstraction4j/abstraction4j-openfeature/issues/16[#16]).
 The OpenFeature SDK is an `api` dependency of core; pin the minimum supported SDK version and test it in CI alongside the latest, the way the router tests its oldest Spring versions.
 
 [[wiring]]

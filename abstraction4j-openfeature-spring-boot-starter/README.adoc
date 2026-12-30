@@ -40,7 +40,7 @@ implementation 'dev.abstraction4j.openfeature:abstraction4j-openfeature-spring-b
 implementation("dev.abstraction4j.openfeature:abstraction4j-openfeature-spring-boot-starter:0.1.0")
 ----
 
-The starter is built against a recent Spring Boot 4 release and works with Spring Boot 4.0 or later.
+The starter is built against a recent Spring Boot 4 release and works with Spring Boot 3.5 or later.
 With Spring Boot's dependency management, your application's Spring Boot version is used.
 Add your flag service's OpenFeature provider as well.
 

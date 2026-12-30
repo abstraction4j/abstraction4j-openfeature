@@ -12,7 +12,7 @@ endif::[]
 OpenFeature in a Spring application without Spring Boot: `@EnableOpenFeature` puts the API, providers and clients into the application context, and `@EnableFeatureFlags` registers feature flag interfaces as beans.
 Spring Boot applications use the xref:../abstraction4j-openfeature-spring-boot-starter/README.adoc[starter], which turns both on.
 
-Spring Framework is a `compileOnly` dependency, so your application's Spring version (7.0.1 or later) is used.
+Spring Framework is a `compileOnly` dependency, so your application's Spring version (6.2.7 or later, including 7) is used.
 
 == Installation
 

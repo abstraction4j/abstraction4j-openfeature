@@ -67,6 +67,9 @@ class FeatureFlagsAotTests {
 		assertThat(RuntimeHintsPredicates.reflection().onType(TypeReference.of(flags.getPackageName() + ".AotNaming")))
 			.accepts(hints);
 		assertThat(RuntimeHintsPredicates.reflection().onType(AotDeclaredCustomizer.class)).accepts(hints);
+		assertThat(RuntimeHintsPredicates.reflection()
+			.onType(AotDeclaredCustomizer.class)
+			.withMemberCategory(FeatureFlagsHints.ACCESS_DECLARED_FIELDS)).accepts(hints);
 	}
 
 	@Test

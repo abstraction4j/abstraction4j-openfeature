@@ -63,8 +63,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      # Keep in sync with the supported versions in README.adoc.
-      - run: ./gradlew build -PspringFrameworkVersion=7.0.1 -PspringBootVersion=4.0.0 -PopenFeatureSdkVersion=1.22.0
+      # Keep in sync with the supported versions in README.adoc. The Spring Boot sample uses
+      # spring-boot-starter-webmvc, which is new in Spring Boot 4, so it's left out.
+      - run: >-
+          ./gradlew build -x :abstraction4j-openfeature-sample-spring-boot:build
+          -PspringFrameworkVersion=6.2.7 -PspringBootVersion=3.5.0 -PopenFeatureSdkVersion=1.22.0
 
   native-image:
     name: GraalVM native image
