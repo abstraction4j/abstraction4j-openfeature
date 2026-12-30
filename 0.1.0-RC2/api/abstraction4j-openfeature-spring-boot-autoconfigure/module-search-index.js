@@ -1,0 +1,1 @@
+moduleSearchIndex = [{"l":"dev.abstraction4j.openfeature.springboot.autoconfigure"}];updateSearchResults();

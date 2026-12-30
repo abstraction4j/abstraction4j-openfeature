@@ -1,0 +1,1 @@
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"m":"dev.abstraction4j.openfeature.springboot.autoconfigure","l":"dev.abstraction4j.openfeature.springboot.autoconfigure"}];updateSearchResults();
