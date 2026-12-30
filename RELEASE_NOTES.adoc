@@ -9,4 +9,4 @@ The first release, implementing link:src/docs/spring-brief.adoc[the Spring suppo
 * `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`: the same in Spring Boot, with no configuration, and `abstraction4j.openfeature.*` properties.
 * Spring Boot samples: a storefront with two named domains, in Java, and a smaller application in Kotlin.
 
-Requires Java 21, OpenFeature Java SDK 1.22, Spring Framework 7.0.1 and Spring Boot 4.0 or later.
+Requires Java 21, OpenFeature Java SDK 1.22, Spring Framework 6.2.7 and Spring Boot 3.5 or later (including Spring Framework 7 and Spring Boot 4).

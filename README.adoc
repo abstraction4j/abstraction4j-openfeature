@@ -221,8 +221,8 @@ The link:{source-root}samples/spring-boot[storefront sample] shows every feature
 
 * Java 21+
 * OpenFeature Java SDK 1.22+
-* Spring Framework 7.0.1+ for `abstraction4j-openfeature-spring`
-* Spring Boot 4.0+ for `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`
+* Spring Framework 6.2.7+ (including 7) for `abstraction4j-openfeature-spring`
+* Spring Boot 3.5+ (including 4) for `abstraction4j-openfeature-spring-boot-autoconfigure` and `abstraction4j-openfeature-spring-boot-starter`
 
 == Samples
 
