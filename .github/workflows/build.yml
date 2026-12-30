@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# Actions are pinned to commit SHAs; Dependabot keeps them up to date.
+# Actions are pinned to commit SHAs; Renovate keeps them up to date.
 jobs:
   build:
     name: Java ${{ matrix.java }}

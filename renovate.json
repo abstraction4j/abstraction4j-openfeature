@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:weekly"
+  ],
+  "semanticCommits": "disabled",
+  "labels": [
+    "dependencies"
+  ],
+  "minimumReleaseAge": "14 days",
+  "packageRules": [
+    {
+      "description": "Everything in the Gradle build that no later rule claims",
+      "matchManagers": [
+        "gradle",
+        "gradle-wrapper"
+      ],
+      "groupName": "build tooling"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^org\\.springframework/"
+      ],
+      "groupName": "spring"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "/^org\\.junit/",
+        "/^org\\.assertj/",
+        "/^org\\.mockito/"
+      ],
+      "groupName": "testing"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "actions"
+    }
+  ]
+}
