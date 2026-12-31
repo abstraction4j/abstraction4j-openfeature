@@ -47,6 +47,8 @@ implementation("dev.abstraction4j.openfeature:abstraction4j-openfeature-spring-b
 An `OpenFeatureAPI` bean from the application or another library is used instead of `OpenFeatureAPI.getInstance()`.
 A library that supplies one should order its auto-configuration before `OpenFeatureAutoConfiguration`, and leave the providers it registers itself out of the context, or mark them `@DisableProviderRegistration`.
 
+A library that contributes providers for the domains the application uses orders its auto-configuration after `OpenFeatureAutoConfiguration`, so that its registrar sees the scanned feature flag interfaces; see xref:../README.adoc#provider-libraries[For provider library authors].
+
 The properties are listed in xref:../README.adoc#spring-boot-properties[Spring Boot properties], and IDEs complete them from the shipped configuration metadata.
 
 == Module path

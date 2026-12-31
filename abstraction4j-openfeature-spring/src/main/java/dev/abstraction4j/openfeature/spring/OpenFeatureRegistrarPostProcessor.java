@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Set;
 
 import dev.openfeature.sdk.Client;
-import dev.openfeature.sdk.FeatureProvider;
 import dev.openfeature.sdk.OpenFeatureAPI;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aot.generate.GenerationContext;
@@ -44,15 +43,9 @@ import org.springframework.beans.factory.support.RegisteredBean;
 import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.context.EnvironmentAware;
 import org.springframework.core.Ordered;
-import org.springframework.core.annotation.MergedAnnotation;
-import org.springframework.core.annotation.MergedAnnotations;
-import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.javapoet.ClassName;
-import org.springframework.util.StringUtils;
-
-import dev.abstraction4j.openfeature.core.FlagDomain;
 
 /**
  * {@link BeanDefinitionRegistryPostProcessor} behind {@link EnableOpenFeature}. Registers
@@ -81,10 +74,6 @@ class OpenFeatureRegistrarPostProcessor
 
 	static final String LIFECYCLE_BEAN_NAME = "openFeatureLifecycle";
 
-	static final String CLIENTS_PROPERTY = "abstraction4j.openfeature.clients";
-
-	private static final String PROVIDER_DOMAIN_PROPERTY = "abstraction4j.openfeature.providers.%s.domain";
-
 	private Environment environment = new StandardEnvironment();
 
 	@Override
@@ -101,11 +90,11 @@ class OpenFeatureRegistrarPostProcessor
 
 		// Resolve everything first so the registry isn't modified mid-scan.
 		boolean registerApi = beanFactory.getBeanNamesForType(OpenFeatureAPI.class, true, false).length == 0;
-		List<Binding> providers = providerBindings(beanFactory);
+		List<Binding> providers = providerBindings(beanFactory, KnownDomains.providers(beanFactory, this.environment));
 		Set<String> domains = new LinkedHashSet<>();
 		providers.stream().map(Binding::domain).filter((domain) -> !domain.isEmpty()).forEach(domains::add);
-		domains.addAll(featureFlagsDomains(beanFactory));
-		domains.addAll(configuredClients());
+		domains.addAll(KnownDomains.featureFlagDomains(beanFactory));
+		domains.addAll(KnownDomains.clientDomains(this.environment));
 
 		if (registerApi) {
 			RootBeanDefinition api = new RootBeanDefinition(OpenFeatureAPI.class);
@@ -134,32 +123,26 @@ class OpenFeatureRegistrarPostProcessor
 		}
 	}
 
-	private List<Binding> providerBindings(ConfigurableListableBeanFactory beanFactory) {
+	private static List<Binding> providerBindings(ConfigurableListableBeanFactory beanFactory,
+			List<KnownDomains.Provider> declared) {
 		Map<String, String> domainProviders = new LinkedHashMap<>();
 		List<String> defaults = new ArrayList<>();
 		List<String> withoutDomain = new ArrayList<>();
-		for (String beanName : beanFactory.getBeanNamesForType(FeatureProvider.class, true, false)) {
-			if (beanFactory.findAnnotationOnBean(beanName, DisableProviderRegistration.class, false) != null) {
-				continue;
-			}
-			ProviderDomain annotation = beanFactory.findAnnotationOnBean(beanName, ProviderDomain.class, false);
-			String domain = (annotation != null) ? annotation.value()
-					: this.environment.getProperty(PROVIDER_DOMAIN_PROPERTY.formatted(beanName));
-			if (annotation != null && !StringUtils.hasText(domain)) {
-				throw new IllegalStateException(
-						"@ProviderDomain on provider bean '" + beanName + "' must name a domain");
-			}
-			if (!StringUtils.hasText(domain)) {
-				withoutDomain.add(beanName);
-				continue;
-			}
-			String previous = domainProviders.putIfAbsent(domain, beanName);
-			if (previous != null) {
-				throw new IllegalStateException("Provider beans '" + previous + "' and '" + beanName
-						+ "' are both registered for domain '" + domain + "'");
-			}
-			if (annotation != null && annotation.isDefault()) {
+		for (KnownDomains.Provider provider : declared) {
+			String beanName = provider.beanName();
+			String domain = provider.domain();
+			if (provider.isDefault()) {
 				defaults.add(beanName);
+			}
+			else if (domain == null) {
+				withoutDomain.add(beanName);
+			}
+			if (domain != null) {
+				String previous = domainProviders.putIfAbsent(domain, beanName);
+				if (previous != null) {
+					throw new IllegalStateException("Provider beans '" + previous + "' and '" + beanName
+							+ "' are both registered for domain '" + domain + "'");
+				}
 			}
 		}
 		String defaultProvider = defaultProvider(beanFactory, defaults, withoutDomain);
@@ -178,7 +161,9 @@ class OpenFeatureRegistrarPostProcessor
 		candidates.addAll(withoutDomain);
 		if (defaults.size() > 1) {
 			throw new IllegalStateException("Provider beans " + defaults
-					+ " are all declared the default provider with @ProviderDomain(isDefault = true)");
+					+ " are all declared the default provider, with @ProviderDomain(isDefault = true), the"
+					+ " abstraction4j.openfeature.providers.<bean>.default property or the "
+					+ ProviderDomain.DEFAULT_ATTRIBUTE + " attribute");
 		}
 		if (candidates.size() <= 1) {
 			return candidates.isEmpty() ? null : candidates.get(0);
@@ -196,39 +181,6 @@ class OpenFeatureRegistrarPostProcessor
 					+ " @DisableProviderRegistration");
 		}
 		return defaultProvider;
-	}
-
-	private static Set<String> featureFlagsDomains(ConfigurableListableBeanFactory beanFactory) {
-		Set<String> domains = new LinkedHashSet<>();
-		for (String beanName : beanFactory.getBeanDefinitionNames()) {
-			if (beanFactory.getBeanDefinition(beanName)
-				.getAttribute(FeatureFlagsScanner.FEATURE_FLAGS_INTERFACE_ATTRIBUTE) instanceof Class<?> type) {
-				MergedAnnotation<FlagDomain> domain = MergedAnnotations.from(type, SearchStrategy.TYPE_HIERARCHY)
-					.get(FlagDomain.class);
-				if (domain.isPresent() && StringUtils.hasText(domain.getString("value"))) {
-					domains.add(domain.getString("value"));
-				}
-			}
-		}
-		return domains;
-	}
-
-	private Set<String> configuredClients() {
-		Set<String> domains = new LinkedHashSet<>();
-		String[] listed = this.environment.getProperty(CLIENTS_PROPERTY, String[].class, new String[0]);
-		for (String domain : listed) {
-			if (StringUtils.hasText(domain)) {
-				domains.add(domain.trim());
-			}
-		}
-		// Indexed form, as Spring Boot writes lists in YAML.
-		for (int i = 0; this.environment.containsProperty(CLIENTS_PROPERTY + "[" + i + "]"); i++) {
-			String domain = this.environment.getProperty(CLIENTS_PROPERTY + "[" + i + "]");
-			if (StringUtils.hasText(domain)) {
-				domains.add(domain.trim());
-			}
-		}
-		return domains;
 	}
 
 	private static void registerClient(BeanDefinitionRegistry registry, String beanName, @Nullable String domain) {
@@ -270,7 +222,7 @@ class OpenFeatureRegistrarPostProcessor
 
 	@Override
 	public int getOrder() {
-		return Ordered.LOWEST_PRECEDENCE;
+		return KnownDomains.PROVIDER_REGISTRATION_ORDER;
 	}
 
 	/**

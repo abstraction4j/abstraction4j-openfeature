@@ -17,6 +17,7 @@
 package dev.abstraction4j.openfeature.spring;
 
 import dev.openfeature.sdk.Client;
+import dev.openfeature.sdk.OpenFeatureAPI;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.AopProxyUtils;
@@ -34,6 +35,7 @@ import org.springframework.javapoet.ClassName;
 
 import dev.abstraction4j.openfeature.spring.aot.AotConfiguration;
 import dev.abstraction4j.openfeature.spring.aot.AotDeclaredCustomizer;
+import dev.abstraction4j.openfeature.spring.aot.AotLibraryConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -93,9 +95,35 @@ class FeatureFlagsAotTests {
 		});
 	}
 
+	@Test
+	@SuppressWarnings("unchecked")
+	void aotGeneratedContext_keepsProviderDomainAttributes() {
+		TestGenerationContext generationContext = processAheadOfTime(AotLibraryConfiguration.class);
+
+		TestCompiler.forSystem().with(generationContext).compile((compiled) -> {
+			GenericApplicationContext context = new GenericApplicationContext();
+			ApplicationContextInitializer<GenericApplicationContext> initializer = compiled
+				.getInstance(ApplicationContextInitializer.class, String.valueOf(this.initializerClassName));
+			initializer.initialize(context);
+			context.refresh();
+
+			OpenFeatureAPI api = context.getBean(OpenFeatureAPI.class);
+			Object provider = context.getBean("libraryProvider");
+			assertThat(api.getProvider("billing")).isSameAs(provider);
+			assertThat(api.getProvider()).isSameAs(provider);
+			assertThat(context.getBean("billingOpenFeatureClient", Client.class).getStringValue("banner", "none"))
+				.isEqualTo("billing");
+			context.close();
+		});
+	}
+
 	private TestGenerationContext processAheadOfTime() {
+		return processAheadOfTime(AotConfiguration.class);
+	}
+
+	private TestGenerationContext processAheadOfTime(Class<?> configuration) {
 		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-		context.register(AotConfiguration.class);
+		context.register(configuration);
 		TestGenerationContext generationContext = new TestGenerationContext();
 		this.initializerClassName = new ApplicationContextAotGenerator().processAheadOfTime(context, generationContext);
 		generationContext.writeGeneratedContent();

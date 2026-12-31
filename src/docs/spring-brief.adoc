@@ -163,7 +163,8 @@ On context close it replaces each provider it registered with a no-op provider a
 
 Every `FeatureProvider` bean is registered with the API, unless it is annotated `@DisableProviderRegistration` (the counterpart of the router's link:{router-files}/abstraction4j-router-spring/src/main/java/dev/abstraction4j/router/spring/DisableRouter.java[`@DisableRouter`], on the class or `@Bean` method).
 
-* *Domain*: from `@ProviderDomain("billing")` on the provider class or `@Bean` method, or from the property `abstraction4j.openfeature.providers.<beanName>.domain`.
+* *Domain*: from `@ProviderDomain("billing")` on the provider class or `@Bean` method, or from the property `abstraction4j.openfeature.providers.<beanName>.domain`, or from the bean definition attribute `ProviderDomain.DOMAIN_ATTRIBUTE`, in that order of precedence.
+The attribute is for libraries that register provider bean definitions in code and have no `@Bean` method to annotate; `ProviderDomain.DEFAULT_ATTRIBUTE` and the property `abstraction4j.openfeature.providers.<beanName>.default` declare the default the same way.
 * *Default provider*: a provider without a domain. If there is exactly one, it is the default; if there are several, the `@Primary` one is the default and any other provider without a domain fails startup with a message naming the beans.
 A provider may be both the default and bound to a domain (`@ProviderDomain(value = "billing", isDefault = true)`).
 * Two providers for the same domain fail startup.
@@ -197,6 +198,8 @@ A `Client` bean is registered for the default domain and for every *known domain
 
 `@FeatureClient` is meta-annotated with `@Qualifier`, and each client bean definition carries a matching `AutowireCandidateQualifier`, so injection by domain works without knowing the bean name.
 Clients are created with `api.getClient(domain)`, which the SDK makes cheap and safe; a client for a domain without its own provider uses the default provider, as OpenFeature specifies.
+
+`KnownDomains.of(registry, environment)` exposes the known domains to other libraries while bean definitions are registered, split by source, so a provider library can create a provider for each domain that has none (https://github.com/abstraction4j/abstraction4j-openfeature/issues/21[#21]).
 
 For domains that are not known at registration time, the library also registers an `OpenFeatureClients` bean: `clients.get("billing")` returns `api.getClient("billing")`.
 
@@ -844,6 +847,13 @@ Advice from auto-proxying (`@Aspect`, `@Cacheable`, `@Transactional`) works too,
 . *Sample admin endpoints*: `InMemoryProvider` can't remove a flag at runtime, so the sample disables it instead, and pins a variant by dropping the targeting rule.
 . *Samples*: both samples are Spring Boot applications, the storefront in Java and a smaller one in Kotlin. There is no plain Java sample, and the docs don't present `FeatureFlagsFactory` as a way to use the library without Spring, because the project is for Spring applications. The factory stays public: the Spring module uses it, and tests use it to evaluate an interface without an application context.
 
+. *Provider libraries* (https://github.com/abstraction4j/abstraction4j-openfeature/issues/21[#21]): libraries that register providers in code declare their domain and default with the `ProviderDomain.DOMAIN_ATTRIBUTE` and `DEFAULT_ATTRIBUTE` bean definition attributes.
+The precedence is `@ProviderDomain` (which declares both, as a whole), then the application's `providers.<bean>.domain` and `.default` properties, then the library's attributes, so applications can always override a library; an empty domain property removes a library's domain.
+Libraries read the domains the application uses with `KnownDomains`, a small public utility rather than an SPI that the post-processor calls: it needs no extra beans created during registration, works from any `ImportBeanDefinitionRegistrar` or `BeanDefinitionRegistryPostProcessor`, and the post-processor uses the same code, so they can't drift apart.
+The ordering it relies on is documented and tested: feature flag interfaces are registered while configuration classes are processed, and the post-processor that reads the providers has order `KnownDomains.PROVIDER_REGISTRATION_ORDER`, so a Spring Boot auto-configuration ordered after `OpenFeatureAutoConfiguration`, or an earlier-ordered post-processor, sees every interface, and its providers are registered.
+. *Client beans for unknown domains*: `abstraction4j.openfeature.clients` and `OpenFeatureClients` cover them; `@FeatureClient` injection points are not scanned for domains.
+Finding them without creating beans means introspecting every bean class's constructors, fields and `@Bean` method parameters, which is slow and misses injection points that are resolved later, such as `ObjectProvider` lookups.
+
 [[open-questions]]
 == Open questions
 
@@ -851,4 +861,3 @@ Advice from auto-proxying (`@Aspect`, `@Cacheable`, `@Transactional`) works too,
 . *More return types.* `BigDecimal` (converted from integer or double flags, failing on overflow)? `Optional<T>`, and if so is it empty on error, or on `DEFAULT` reason too? Map object flags onto POJOs through Jackson when it is present? Other types through Spring's `ConversionService`?
 . *Strict mode.* An opt-in way to throw (`FlagEvaluationException`) instead of returning the default on evaluation errors?
 . *Observability.* Bridge OpenFeature provider events to Spring `ApplicationEvent`s, an Actuator health indicator from provider state, and Micrometer metrics through a hook: in this project, or in a separate module later?
-. *Client beans for unknown domains.* Is `abstraction4j.openfeature.clients` plus `OpenFeatureClients` enough, or should the post-processor also scan `@FeatureClient` injection points for domains?
