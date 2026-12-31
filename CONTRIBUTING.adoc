@@ -160,7 +160,7 @@ The Spring Boot sample uses `spring-boot-starter-webmvc`, which is new in Spring
 |`FeatureFlags`, the flag, naming and context annotations, `EvaluationContextCustomizer` and `FeatureFlagsFactory` (Spring AOP proxies). Depends on the OpenFeature SDK, `spring-core` (merged annotations) and `spring-aop`; must not depend on the Spring container (`spring-beans`, `spring-context`).
 
 |`abstraction4j-openfeature-spring`
-|The `OpenFeatureAPI`, provider and client wiring, `@EnableOpenFeature`, `@EnableFeatureFlags` and the registration behind them, the Spring AOP proxies of feature flag beans, and AOT hints. Spring is a `compileOnly` dependency.
+|The `OpenFeatureAPI`, provider and client wiring, `@EnableOpenFeature`, `@EnableFeatureFlags` and the registration behind them, the Spring AOP proxies of feature flag beans, and AOT hints. Spring is a `compileOnly` dependency. Provider domains are resolved in one place, `KnownDomains`, which provider libraries also call; keep the post-processor and the documented ordering (`KnownDomains.PROVIDER_REGISTRATION_ORDER`) in step with it.
 
 |`abstraction4j-openfeature-spring-boot-autoconfigure`
 |Spring Boot auto-configuration and its properties, in `dev.abstraction4j.openfeature.springboot.autoconfigure`. Keep Spring-only logic in `abstraction4j-openfeature-spring`.

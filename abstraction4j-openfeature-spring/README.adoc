@@ -82,6 +82,8 @@ The rules for providers and domains are in xref:../README.adoc#providers[Provide
 
 `@DisableProviderRegistration` on a provider's class or `@Bean` method leaves that provider alone.
 
+Libraries that register provider bean definitions in code label them with the `ProviderDomain.DOMAIN_ATTRIBUTE` and `ProviderDomain.DEFAULT_ATTRIBUTE` bean definition attributes, and read the domains the application uses with `KnownDomains`; see xref:../README.adoc#provider-libraries[For provider library authors].
+
 [[enable-feature-flags]]
 == `@EnableFeatureFlags`
 

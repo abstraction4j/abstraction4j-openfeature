@@ -467,7 +467,8 @@ The SDK has no timeout of its own, so the provider's own timeout applies.
 
 |`abstraction4j.openfeature.enabled` |`true` |Turn the whole auto-configuration off.
 |`abstraction4j.openfeature.wait-for-providers` |`true` |Register providers with `setProviderAndWait` rather than `setProvider`.
-|`abstraction4j.openfeature.providers.<bean>.domain` |none |Domain for a provider bean, as an alternative to `@ProviderDomain`.
+|`abstraction4j.openfeature.providers.<bean>.domain` |none |Domain for a provider bean, as an alternative to `@ProviderDomain`. Overrides a domain a library declares; an empty value removes it.
+|`abstraction4j.openfeature.providers.<bean>.default` |none |Whether a provider bean is the default provider, as an alternative to `@ProviderDomain(isDefault = true)`. Overrides what a library declares.
 |`abstraction4j.openfeature.clients` |empty |Extra domains to register `Client` beans for, such as domains whose providers are registered with the API directly.
 |`abstraction4j.openfeature.feature-flags.scan` |`true` |Scan the application's packages for `FeatureFlags` interfaces, unless `@EnableFeatureFlags` is declared.
 |`abstraction4j.openfeature.feature-flags.naming` |`kebab-case` |Application-level naming style, when no `@EnableFeatureFlags` or `FlagNamingStrategy` bean sets one.
@@ -483,6 +484,74 @@ The `wait-for-providers`, `providers` and `clients` properties also work in Spri
 * A provider without a domain is the default provider. Several providers without a domain fail startup unless exactly one of them is `@Primary`; give the others a domain, or exclude them with `@DisableProviderRegistration`.
 * Two providers for one domain fail startup.
 * Domains are known from provider beans, from the `@FlagDomain` of feature flag interfaces, and from `abstraction4j.openfeature.clients`; each gets a `Client` bean. `OpenFeatureClients.get(domain)` returns the client of any domain.
+
+A provider's domain, and whether it is the default, come from the first of these that is present:
+
+. `@ProviderDomain`, which declares both;
+. the `abstraction4j.openfeature.providers.<bean>.domain` and `.default` properties, each on its own;
+. the bean definition attributes `ProviderDomain.DOMAIN_ATTRIBUTE` and `ProviderDomain.DEFAULT_ATTRIBUTE`, each on its own, which libraries set on providers they register in code (<<provider-libraries>>).
+
+So the application can always override what a library declares.
+
+[[provider-libraries]]
+== For provider library authors
+
+A library that registers `FeatureProvider` bean definitions in code, rather than with `@Bean` methods, labels each one with its domain, and whether it is the default, through bean definition attributes:
+
+[source,java]
+----
+RootBeanDefinition provider = new RootBeanDefinition(ExampleProvider.class);
+provider.setAttribute(ProviderDomain.DOMAIN_ATTRIBUTE, "billing");
+provider.setAttribute(ProviderDomain.DEFAULT_ATTRIBUTE, true); // billing's provider, and the default
+----
+
+One bean can be both a domain's provider and the default, and the usual rules apply: two providers for one domain, or several defaults, fail startup.
+
+To create a provider for each domain the application uses, a library reads `KnownDomains` while bean definitions are being registered, before any bean exists.
+It tells the domains apart by where they come from: `featureFlagDomains()` (the `@FlagDomain` of feature flag interfaces), `clientDomains()` (`abstraction4j.openfeature.clients`), `providerDomains()` (domains that already have a provider bean), and `withoutProvider()`.
+In Spring Boot, read them in an `ImportBeanDefinitionRegistrar` imported by an auto-configuration ordered after `OpenFeatureAutoConfiguration`:
+
+[source,java]
+----
+@AutoConfiguration(after = OpenFeatureAutoConfiguration.class)
+@Import(ExampleProvidersRegistrar.class)
+public class ExampleProvidersAutoConfiguration {
+}
+
+class ExampleProvidersRegistrar implements ImportBeanDefinitionRegistrar, EnvironmentAware {
+
+  private Environment environment;
+
+  @Override
+  public void setEnvironment(Environment environment) {
+    this.environment = environment;
+  }
+
+  @Override
+  public void registerBeanDefinitions(AnnotationMetadata metadata, BeanDefinitionRegistry registry) {
+    KnownDomains domains = KnownDomains.of(registry, this.environment);
+    for (String domain : domains.withoutProvider()) {
+      RootBeanDefinition provider = new RootBeanDefinition(ExampleProvider.class);
+      provider.getConstructorArgumentValues().addIndexedArgumentValue(0, domain);
+      provider.setAttribute(ProviderDomain.DOMAIN_ATTRIBUTE, domain);
+      registry.registerBeanDefinition(domain + "ExampleProvider", provider);
+    }
+  }
+
+}
+----
+
+The ordering guarantees:
+
+* Feature flag interfaces are registered while configuration classes are processed: the application's `@EnableFeatureFlags`, then the scan of the Spring Boot auto-configuration packages. An auto-configuration ordered after `OpenFeatureAutoConfiguration` sees all of them, and the application's own `@Bean` providers.
+* The provider bean definitions are read afterwards, by a `BeanDefinitionRegistryPostProcessor` with order `KnownDomains.PROVIDER_REGISTRATION_ORDER`, so every provider a registrar adds is registered with OpenFeature and gets a `Client` bean.
+* Without Spring Boot, use a `BeanDefinitionRegistryPostProcessor` that is `PriorityOrdered`, or `Ordered` with an order before `KnownDomains.PROVIDER_REGISTRATION_ORDER`, declared in a configuration class (a `static` `@Bean` method, or registered by an `ImportBeanDefinitionRegistrar`). It runs after configuration classes are processed, so it sees every feature flag interface, and before the providers are read.
+
+Keep in mind:
+
+* `withoutProvider()` includes the domains listed in `abstraction4j.openfeature.clients`, whose providers the application may register with the API directly; use `featureFlagDomains()` minus `providerDomains()` to leave those alone.
+* `@FeatureClient` injection points don't count as known domains.
+* With Spring AOT, the bean definitions are generated at build time, domains included, so declare providers with a bean class and constructor arguments rather than an instance supplier.
 
 == Limitations
 

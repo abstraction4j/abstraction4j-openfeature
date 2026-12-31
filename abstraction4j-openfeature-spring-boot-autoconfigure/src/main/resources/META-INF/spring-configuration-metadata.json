@@ -27,7 +27,7 @@
     {
       "name": "abstraction4j.openfeature.providers",
       "type": "java.util.Map<java.lang.String,java.util.Map<java.lang.String,java.lang.String>>",
-      "description": "Settings for provider beans, by bean name. 'abstraction4j.openfeature.providers.<bean>.domain' is the domain the provider is registered for, as an alternative to @ProviderDomain.",
+      "description": "Settings for provider beans, by bean name. 'abstraction4j.openfeature.providers.<bean>.domain' is the domain the provider is registered for, and 'abstraction4j.openfeature.providers.<bean>.default' whether it is the default provider, as alternatives to @ProviderDomain. Both override what a library declares with bean definition attributes; an empty domain removes the library's.",
       "sourceType": "dev.abstraction4j.openfeature.springboot.autoconfigure.OpenFeatureAutoConfiguration"
     },
     {
